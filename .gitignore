@@ -1,2 +1,3 @@
 .local/
 spike/results/
+__pycache__/
