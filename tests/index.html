@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Word duel tests</title></head>
+<body>
+  <!-- runs tests/tests.js and shows the results; tools/run_tests.py reads window.__results -->
+  <pre id="out">running…</pre>
+  <script type="module">
+    import('./tests.js').then(() => {
+      document.getElementById('out').textContent = window.__results
+        .map((r) => `${r.pass ? 'PASS' : 'FAIL'} ${r.name}${r.error ? '\n     ' + r.error : ''}`).join('\n');
+    }).catch((e) => { window.__results = [{ name: 'load tests', pass: false, error: String(e) }]; });
+  </script>
+</body>
+</html>

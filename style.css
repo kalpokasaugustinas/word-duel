@@ -1,0 +1,62 @@
+/* puzzle gate greybox: plain, readable, muted. the final look (town hub, fogtide style) comes later. */
+* { box-sizing: border-box; }
+html, body { margin: 0; background: #15191c; color: #d9dcd6; font: 15px/1.45 system-ui, sans-serif; }
+button { font: inherit; padding: 9px 16px; border-radius: 6px; border: 1px solid #5d6b62; background: #2f4a3a; color: #eef2ea; cursor: pointer; }
+button:disabled { opacity: .4; cursor: not-allowed; }
+button.small { padding: 3px 10px; font-size: 13px; background: #262d31; }
+input { font: inherit; width: 100%; padding: 10px 12px; border-radius: 6px; border: 1px solid #45524b; background: #0f1214; color: #f2f2ec; outline: none; }
+input:focus { border-color: #8fae8f; }
+small { color: #8b958f; font-weight: 400; }
+.muted { color: #8b958f; }
+.grow { flex: 1; }
+.row { display: flex; gap: 10px; align-items: center; margin-top: 10px; }
+
+.bar { display: flex; gap: 14px; align-items: baseline; padding: 10px 18px; background: #1d2327; border-bottom: 1px solid #2c353a; }
+.bar .sub { color: #8b958f; }
+#version { font-size: 11px; color: #6f7a74; font-variant-numeric: tabular-nums; }
+#money { color: #e1c46c; }
+
+.cols { display: grid; grid-template-columns: minmax(300px, 420px) 1fr; gap: 16px; padding: 16px 18px; max-width: 1280px; margin: 0 auto; }
+.col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.card { background: #1d2327; border: 1px solid #2c353a; border-radius: 8px; padding: 12px 14px; }
+.lab { font-weight: 600; margin-bottom: 6px; }
+
+.tabs { display: flex; gap: 6px; }
+.tabs button { flex: 1; background: #232a2e; }
+.tabs button.on { background: #3d5a48; border-color: #8fae8f; }
+.foe-name { font-size: 20px; font-weight: 700; }
+.foe-stats { color: #a5ada7; font-size: 14px; margin-bottom: 8px; }
+.clues { margin: 6px 0 10px; padding-left: 18px; }
+.clues li { margin: 3px 0; }
+.objects { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font-size: 13px; padding: 2px 9px; border-radius: 10px; background: #2a3236; border: 1px solid #3a454b; }
+.solved { color: #9fd49f; font-size: 13px; }
+
+.slider { display: grid; grid-template-columns: 80px 1fr 28px; gap: 8px; align-items: center; margin: 4px 0; }
+.slider input { padding: 0; }
+
+.reading { margin-top: 10px; min-height: 48px; }
+.move { padding: 4px 0; border-bottom: 1px dashed #2c353a; }
+.move:last-child { border-bottom: 0; }
+.move .n { color: #8b958f; margin-right: 6px; }
+.move .tag { font-size: 12px; padding: 1px 7px; border-radius: 9px; background: #2a3236; margin-left: 4px; }
+.move .p { color: #e59a8a; font-size: 14px; margin-top: 2px; }
+.move .chance { color: #a9c7a9; }
+.move .chance.zero { color: #e59a8a; }
+.unk { background: #5a2f2a; color: #ffd9d0; padding: 0 3px; border-radius: 3px; }
+
+.log-card { min-height: 280px; }
+.log { max-height: 360px; overflow-y: auto; font-size: 14px; }
+.log .you { color: #e6e2d4; }
+.log .foe { color: #c99a8d; padding-left: 14px; }
+.result { margin-top: 10px; padding: 10px 12px; border-radius: 6px; }
+.result.win { background: #233a2a; border: 1px solid #4f8a5f; }
+.result.lose { background: #3a2626; border: 1px solid #8a4f4f; }
+.result ul { margin: 6px 0 0; padding-left: 18px; }
+
+.history { font-size: 14px; }
+.history .h { padding: 3px 0; }
+.history .w { color: #9fd49f; } .history .l { color: #e59a8a; }
+.foot { text-align: center; padding: 8px 0 18px; font-size: 13px; }
+
+@media (max-width: 760px) { .cols { grid-template-columns: 1fr; padding: 10px; } .bar .sub { display: none; } }
