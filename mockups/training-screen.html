@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Word duel · Training screen mockup</title>
+<style>
+  /* mockup shell: top bar with one button per option, a portrait 430x880 frame scaled to fit
+     any screen (phone first, pc letterboxed). each option is a different layout + skin over the
+     same sample data and the same tiny fake parser. sample data only. */
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #101417; font-family: system-ui, sans-serif; }
+  .top { position: fixed; left: 0; right: 0; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 12px; background: #161c20; color: #ddd; }
+  .top button { font: inherit; padding: 6px 12px; border: 1px solid #3a454b; border-radius: 6px; background: #20282d; color: #ddd; cursor: pointer; }
+  .top button.on { background: #e6e1d3; color: #161c20; }
+  .top small { flex-basis: 100%; color: #9aa6ab; }
+  .stage { position: fixed; left: 0; right: 0; bottom: 0; top: var(--bar, 60px); }
+  .frame { position: absolute; width: 430px; height: 880px; left: 50%; top: 50%; transform-origin: 0 0; overflow: hidden; }
+  #lay { width: 100%; height: 100%; }
+
+  /* ---------- shared pieces ---------- */
+  .scr { width: 100%; height: 100%; display: flex; flex-direction: column; padding: 14px; gap: 10px; }
+  .tabs { display: flex; gap: 6px; }
+  .tab { flex: 1; text-align: center; padding: 8px; cursor: pointer; }
+  input.order { width: 100%; font: inherit; padding: 10px 12px; outline: none; }
+  .read { font-size: 14px; min-height: 40px; }
+  .chip { display: inline-block; padding: 2px 8px; border-radius: 10px; margin: 2px 3px 0 0; font-size: 12px; }
+  .stat { display: grid; grid-template-columns: 90px 1fr 50px; align-items: center; gap: 8px; font-size: 14px; }
+  .xp { height: 10px; border-radius: 5px; overflow: hidden; } .xp i { display: block; height: 100%; }
+  .log { flex: 1; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; font-size: 14px; }
+  .grow { flex: 1; }
+  .ex { cursor: pointer; text-decoration: underline dotted; }
+
+  /* ---------- A: journal (ink on parchment, the log reads like a diary) ---------- */
+  .A { background: #2b2420; color: #2b2116; font-family: Georgia, serif; }
+  .A .card { background: #e9dfc8; border-radius: 6px; padding: 10px 12px; box-shadow: 0 2px 0 #0006; }
+  .A .tab { background: #4a3e34; color: #e9dfc8; border-radius: 6px 6px 0 0; } .A .tab.on { background: #e9dfc8; color: #2b2116; font-weight: 700; }
+  .A .tabs { margin-bottom: -10px; }
+  .A input.order { background: transparent; border: 0; border-bottom: 2px solid #8a7a5c; font-size: 19px; font-style: italic; color: #2b2116; padding-left: 0; }
+  .A .lab { font-size: 12px; color: #7a6a4c; letter-spacing: 1px; }
+  .A .read { color: #3b2d1d; } .A .read b { color: #8c2f23; }
+  .A .chip { background: #d8cbb0; }
+  .A .xp { background: #c9bb9c; } .A .xp i { background: #8c2f23; }
+  .A .log { background: #efe6d0; border-radius: 6px; padding: 12px; font-style: italic; line-height: 1.45; box-shadow: inset 0 0 24px #a08a6455; }
+  .A .log .d { font-style: normal; font-weight: 700; font-size: 12px; color: #7a6a4c; }
+  .A .hint { color: #e9b38a; font-style: italic; font-size: 14px; }
+  .A .disc { color: #e9dfc8; font-size: 13px; }
+
+  /* ---------- B: training ground (bright, chunky, freemium) ---------- */
+  .B { background: radial-gradient(circle at 50% 20%, #3e8f5a, #173d2a 75%); color: #fff; font-family: 'Trebuchet MS', system-ui, sans-serif; }
+  .B .tab { background: #ffffff22; border-radius: 12px; font-weight: 800; } .B .tab.on { background: #ffd56b; color: #3b2a06; box-shadow: 0 4px 0 #b07a12; }
+  .B .hero { display: flex; gap: 12px; align-items: center; background: #00000033; border-radius: 16px; padding: 10px; }
+  .B .av { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; font-size: 34px; background: linear-gradient(#ffd56b, #e49a1b); border: 3px solid #6b4206; flex: none; }
+  .B .name { font-weight: 800; font-size: 17px; }
+  .B input.order { border: 3px solid #173d2a; border-bottom-width: 6px; border-radius: 14px; font-size: 17px; font-weight: 700; color: #173d2a; }
+  .B .read { background: #fff; color: #173d2a; border-radius: 14px; padding: 8px 12px; font-weight: 700; }
+  .B .chip { background: #e8f3ea; color: #173d2a; }
+  .B .stats { display: flex; gap: 8px; }
+  .B .sc { flex: 1; background: #00000033; border-radius: 14px; padding: 8px; text-align: center; }
+  .B .sc .ic { font-size: 26px; } .B .sc .lv { font-size: 22px; font-weight: 800; } .B .sc .nm { font-size: 11px; text-transform: uppercase; opacity: .8; }
+  .B .xp { background: #0006; margin-top: 4px; } .B .xp i { background: linear-gradient(#9ff59b, #3fbf3a); }
+  .B .log { background: #00000033; border-radius: 14px; padding: 10px; }
+  .B .hint { background: #ffd56b; color: #3b2a06; border-radius: 12px; padding: 6px 10px; font-weight: 700; font-size: 13px; }
+  .B .btn { text-align: center; padding: 12px; border-radius: 14px; font-weight: 800; font-size: 17px; cursor: pointer; border: 3px solid #0f3d0d; border-bottom-width: 7px; background: linear-gradient(#7fe07a, #36a532); color: #fff; text-shadow: 0 2px 0 #0006; }
+
+  /* ---------- C: text adventure (monochrome, incremental-classic) ---------- */
+  .C { background: #fbfaf6; color: #1a1a1a; font-family: 'Courier New', ui-monospace, monospace; }
+  .C .tab { border: 2px solid #1a1a1a; } .C .tab.on { background: #1a1a1a; color: #fbfaf6; }
+  .C input.order { border: 2px solid #1a1a1a; font-size: 16px; background: #fff; }
+  .C .read { font-size: 13px; border-left: 4px solid #1a1a1a; padding-left: 8px; }
+  .C .chip { border: 1px solid #1a1a1a; border-radius: 0; }
+  .C .stat { font-size: 13px; } .C .xp { border: 1px solid #1a1a1a; border-radius: 0; } .C .xp i { background: #1a1a1a; }
+  .C .log { font-size: 13px; line-height: 1.5; color: #555; } .C .log .me { color: #1a1a1a; }
+  .C .hint { font-size: 13px; font-style: italic; }
+  .C .side { display: flex; justify-content: space-between; font-size: 12px; color: #777; }
+</style>
+</head>
+<body>
+  <div class="top" id="bar">
+    <b>Training screen</b>
+    <button data-v="a" class="on">A · Journal</button>
+    <button data-v="b">B · Training ground</button>
+    <button data-v="c">C · Text adventure</button>
+    <small>Type an order (try "lift a pebble", "lift a boulder as hard as I can", "light a candle", "cast fireball", "run up the hill") and watch the "read as" line. Switch to the Fight tab. Fake parser, sample data.</small>
+  </div>
+  <div class="stage" id="stage"><div class="frame" id="frame"><div id="lay"></div></div></div>
+<script type="module">
+  // scale the portrait frame to the space under the top bar
+  const frame = document.getElementById('frame'), stage = document.getElementById('stage'), bar = document.getElementById('bar');
+  function fit() {
+    document.documentElement.style.setProperty('--bar', bar.offsetHeight + 'px');
+    const s = Math.min(stage.clientWidth / 430, stage.clientHeight / 880);
+    frame.style.transform = `scale(${s}) translate(-50%, -50%)`;
+  }
+  addEventListener('resize', fit);
+
+  // ---------- sample character ----------
+  const stats = { strength: { lv: 4, xp: 0.62, ic: '💪' }, agility: { lv: 2, xp: 0.30, ic: '🏃' }, magic: { lv: 1, xp: 0.85, ic: '✨' } };
+
+  // ---------- fake parser (mockup only: keywords, the real one uses embeddings) ----------
+  const acts = [
+    { re: /rock|stone|pebble|boulder|lift|carry/, name: 'Lift objects', skill: 'strength', base: 3 },
+    { re: /candle|flame|fire(?!ball)/, name: 'Candle focus', skill: 'magic', base: 2, el: 'Fire' },
+    { re: /fireball/, name: 'Fireball', skill: 'magic', base: 8, el: 'Fire' },
+    { re: /run|sprint|hill|jump/, name: 'Running', skill: 'agility', base: 2 },
+    { re: /meditat/, name: 'Meditation', skill: 'magic', base: 1 },
+  ];
+  const mods = [
+    { re: /pebble/, txt: 'Pebble (tiny)', d: -2 }, { re: /boulder/, txt: 'Boulder (huge)', d: +3 },
+    { re: /bigger|large|heavy/, txt: 'Large', d: +1 }, { re: /hill/, txt: 'Uphill', d: +1 },
+    { re: /as hard as i can|all my might/, txt: 'Max effort', d: +2 }, { re: /gently|slowly/, txt: 'Gentle', d: -1 },
+    { re: /blindfold/, txt: 'Blindfolded', d: +1 },
+  ];
+  function parse(t) {
+    t = t.toLowerCase().trim();
+    if (!t) return null;
+    const a = acts.find((x) => x.re.test(t));
+    if (!a) return { miss: true };
+    const ms = mods.filter((m) => m.re.test(t));
+    const diff = Math.max(1, a.base + ms.reduce((s, m) => s + m.d, 0));
+    const lv = stats[a.skill].lv, gap = diff - lv;
+    // gain band from difficulty vs level (same idea as the real training formula)
+    const gain = gap > 3 ? 'Too hard: will fail' : gap >= 1 ? 'Best gain' : gap >= -1 ? 'Some gain' : 'Too easy: tiny gain';
+    return { a, ms, diff, lv, gain, bad: gap > 3 };
+  }
+  const skillName = (s) => s[0].toUpperCase() + s.slice(1);
+
+  // ---------- shared fragments ----------
+  let order = 'lift a bigger rock as hard as I can', tab = 'train', cur = 'a';
+  function readHtml() {
+    const r = parse(order);
+    if (!r) return 'Type what your character does today';
+    if (r.miss) return 'I don\'t understand that yet. Try: <span class="ex" data-ex="light a candle">light a candle</span>, <span class="ex" data-ex="run up the hill">run up the hill</span>';
+    return `Read as: <b>${skillName(r.a.skill)} · ${r.a.name}</b> → difficulty ${r.diff} (you: ${r.lv})<br>
+      ${r.a.el ? `<span class="chip">${r.a.el}</span>` : ''}${r.ms.map((m) => `<span class="chip">${m.txt} ${m.d > 0 ? '+' : ''}${m.d}</span>`).join('')}<span class="chip">${r.gain}</span>`;
+  }
+  const statRows = () => Object.entries(stats).map(([k, s]) => `<div class="stat"><span>${s.ic} ${skillName(k)}</span><div class="xp"><i style="width:${s.xp * 100}%"></i></div><span>Lv ${s.lv}</span></div>`).join('');
+  const trainLog = [
+    ['Day 6, 08:00', 'Lifted a rock until noon. Strength +38 xp.'],
+    ['Day 6, 14:00', 'The rock feels light now… maybe something bigger?'],
+    ['Day 7, 08:00', 'Discovery: Candle focus. Stared at the flame until it danced.'],
+  ];
+  const fightLog = [
+    ['R1', 'You dodge. The Village bully swings and misses.'],
+    ['R2', 'You cast fireball… it fizzles (magic 1, needs 8). Bully hits you: -6 HP.'],
+    ['R3', 'You throw a rock at his knees: 7 dmg. He staggers.'],
+    ['R4', 'Bully hits you: -5 HP. You are at 9 / 20.'],
+  ];
+  const tactic = 'dodge, then cast fireball, then throw rocks at his knees';
+  const fightRead = 'Read as: <b>1. Dodge</b> (agility 2) → <b>2. Fireball</b> (magic 1, needs 8!) → <b>3. Throw rock</b> (strength 4), target legs';
+
+  // ---------- three layouts ----------
+  const views = {
+    // A: journal. order written on a page line, the log is a diary
+    a: () => `<div class="scr A">
+      <div class="tabs"><div class="tab ${tab === 'train' ? 'on' : ''}" data-tab="train">Training</div><div class="tab ${tab === 'fight' ? 'on' : ''}" data-tab="fight">Fight</div></div>
+      ${tab === 'train' ? `
+      <div class="card"><div class="lab">TODAY I WILL…</div><input class="order" id="order" maxlength="100" value="${order}">
+        <div class="read" id="read">${readHtml()}</div></div>
+      <div class="card">${statRows()}</div>
+      <div class="hint">The rock feels light now… maybe something bigger?</div>
+      <div class="log">${trainLog.map(([d, t]) => `<div><span class="d">${d}</span><br>${t}</div>`).join('')}</div>
+      <div class="disc">Discoveries 3 / 25 · Day 7, 09:40</div>` : `
+      <div class="card"><div class="lab">ARENA · RUNG 1 OF 8</div><b>Village bully</b> · strength 3, agility 1 · 20 HP</div>
+      <div class="card"><div class="lab">MY TACTIC…</div><input class="order" maxlength="100" value="${tactic}"><div class="read">${fightRead}</div></div>
+      <div class="log">${fightLog.map(([d, t]) => `<div><span class="d">${d}</span> ${t}</div>`).join('')}</div>
+      <div class="card" style="text-align:center;font-weight:700;cursor:pointer">Fight</div>`}
+    </div>`,
+    // B: bright training ground with stat cards and a hero avatar
+    b: () => `<div class="scr B">
+      <div class="tabs"><div class="tab ${tab === 'train' ? 'on' : ''}" data-tab="train">🏋 Training</div><div class="tab ${tab === 'fight' ? 'on' : ''}" data-tab="fight">⚔ Fight</div></div>
+      ${tab === 'train' ? `
+      <input class="order" id="order" maxlength="100" value="${order}" placeholder="What do you do today?">
+      <div class="read" id="read">${readHtml()}</div>
+      <div class="stats">${Object.entries(stats).map(([k, s]) => `<div class="sc"><div class="ic">${s.ic}</div><div class="lv">${s.lv}</div><div class="nm">${k}</div><div class="xp"><i style="width:${s.xp * 100}%"></i></div></div>`).join('')}</div>
+      <div class="hint">💡 The rock feels light now… maybe something bigger?</div>
+      <div class="log">${trainLog.map(([d, t]) => `<div><b>${d}</b> · ${t}</div>`).join('')}</div>
+      <div class="hero"><div class="av">🙂</div><div class="grow"><div class="name">Nobody from Nowhere</div><div style="font-size:13px">Day 7 · Discoveries 3/25</div></div></div>` : `
+      <div class="hero"><div class="av" style="background:linear-gradient(#ff9b8b,#c8402e);border-color:#5a1208">😠</div><div class="grow"><div class="name">Village bully</div><div style="font-size:13px">Rung 1 of 8 · 💪3 🏃1 · 20 HP</div></div></div>
+      <input class="order" maxlength="100" value="${tactic}">
+      <div class="read">${fightRead}</div>
+      <div class="log">${fightLog.map(([d, t]) => `<div><b>${d}</b> · ${t}</div>`).join('')}</div>
+      <div class="btn">Fight!</div>`}
+    </div>`,
+    // C: classic text incremental (A Dark Room / Increlution feel)
+    c: () => `<div class="scr C">
+      <div class="side"><span>day 7 · 09:40</span><span>discoveries 3/25</span></div>
+      <div class="tabs"><div class="tab ${tab === 'train' ? 'on' : ''}" data-tab="train">train</div><div class="tab ${tab === 'fight' ? 'on' : ''}" data-tab="fight">fight</div></div>
+      ${tab === 'train' ? `
+      <div>${statRows()}</div>
+      <input class="order" id="order" maxlength="100" value="${order}">
+      <div class="read" id="read">${readHtml()}</div>
+      <div class="hint">the rock feels light now…</div>
+      <div class="log">${trainLog.map(([d, t]) => `<div>${d.toLowerCase()} &gt; <span class="me">${t}</span></div>`).join('')}</div>` : `
+      <div>arena rung 1/8 · village bully · str 3 agi 1 · 20 hp</div>
+      <input class="order" maxlength="100" value="${tactic}">
+      <div class="read">${fightRead}</div>
+      <div class="log">${fightLog.map(([d, t]) => `<div>${d.toLowerCase()} &gt; <span class="me">${t}</span></div>`).join('')}</div>
+      <div class="tab on" style="flex:none">[ fight ]</div>`}
+    </div>`,
+  };
+
+  // ---------- interaction ----------
+  function show(v) {
+    cur = v;
+    document.querySelectorAll('.top button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
+    document.getElementById('lay').innerHTML = views[v]();
+    fit();
+  }
+  bar.addEventListener('click', (e) => { if (e.target.dataset.v) show(e.target.dataset.v); });
+  const lay = document.getElementById('lay');
+  // typing updates only the reading line, so the input keeps focus
+  lay.addEventListener('input', (e) => { if (e.target.id === 'order') { order = e.target.value; document.getElementById('read').innerHTML = readHtml(); } });
+  lay.addEventListener('click', (e) => {
+    if (e.target.dataset.tab) { tab = e.target.dataset.tab; show(cur); }
+    if (e.target.dataset.ex) { order = e.target.dataset.ex; show(cur); }
+  });
+  show(new URLSearchParams(location.search).get('v') || 'a');  // ?v=b opens an option directly
+</script>
+</body>
+</html>
