@@ -1,9 +1,9 @@
 // fight engine: no dom, seeded, so it runs headless in tests and sims.
 // the tactic's moves repeat in order each round until someone falls or the rounds run out.
 // rules decide everything: skill vs difficulty, foe combos (puzzle solutions), resistances, statuses.
-import { config } from './config.js';
-import { makeRng } from './rng.js';
-import { actions, things } from './lexicon.js';
+import { config } from './config.js?v=6';
+import { makeRng } from './rng.js?v=6';
+import { actions, things } from './lexicon.js?v=6';
 
 const damaging = new Set(['hit', 'kick', 'throw', 'cut', 'stab', 'cast', 'ignite', 'freeze', 'zap', 'push', 'pull', 'grab']);
 const verbText = { hit: 'hit', kick: 'kick', throw: 'throw', cut: 'cut', stab: 'stab', push: 'push', pull: 'pull', grab: 'grab',

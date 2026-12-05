@@ -1,8 +1,50 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Word duel</title></head>
-<body style="font-family:system-ui,sans-serif;background:#101417;color:#ddd;padding:20px">
-<!-- placeholder until the prototype exists -->
-<h1>Word duel</h1><p>A duel game where your turn is a sentence. Prototype coming soon.</p>
-<p><a style="color:#e6c87a" href="mockups/">Mockups</a></p>
-</body></html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Word duel · Puzzle gate</title>
+<link rel="stylesheet" href="style.css?v=6">
+</head>
+<body>
+  <!-- puzzle gate greybox: pick a foe, read the clues, type a tactic, confirm how it was read, watch the fight -->
+  <header class="bar">
+    <b>Word duel</b><span class="sub">Puzzle gate (test build)</span>
+    <span class="grow"></span>
+    <span id="day">Day 1</span><span id="money">0 coins</span>
+    <span id="version">build 6 · 2026-12-05 18:27</span>
+  </header>
+
+  <main class="cols">
+    <section class="col left">
+      <div class="tabs" id="foe-tabs"></div>
+      <div class="card" id="foe-card"></div>
+      <div class="card sliders">
+        <div class="lab">Test sliders <small>(stand-in for training in this build)</small></div>
+        <div id="sliders"></div>
+      </div>
+    </section>
+
+    <section class="col right">
+      <div class="card">
+        <div class="lab">Your tactic <small>(1-3 moves, repeated each round; max 100 characters)</small></div>
+        <input id="tactic" maxlength="100" autocomplete="off" spellcheck="false" placeholder='e.g. "dodge, then throw a rock at his head"'>
+        <div id="reading" class="reading"></div>
+        <div class="row"><button id="fight" disabled>Confirm and fight</button><span id="hint" class="muted"></span></div>
+      </div>
+      <div class="card log-card">
+        <div class="row"><div class="lab grow">Fight</div><button id="skip" class="small" hidden>Skip</button></div>
+        <div id="log" class="log"><div class="muted">The fight log appears here.</div></div>
+        <div id="result" class="result" hidden></div>
+      </div>
+      <div class="card">
+        <div class="lab">Attempts on this foe</div>
+        <div id="history" class="history"><div class="muted">None yet.</div></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot muted">A loss pays nothing and costs the rest of the day. <button id="reset" class="small">Reset save</button></footer>
+  <script type="module" src="js/main.js?v=6"></script>
+</body>
+</html>
