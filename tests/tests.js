@@ -1,11 +1,11 @@
 // headless tests for the engine (parser, word lists, fight rules, puzzle routes).
 // run with: python tools/run_tests.py  (loads tests/index.html in chrome and reads window.__results)
-import { parseTactic, parseMove } from '../js/parser.js?v=6';
-import { resolveFight, winRate } from '../js/fight.js?v=6';
-import { foes } from '../js/foes.js?v=6';
-import { actionByWord } from '../js/lexicon.js?v=6';
-import { config } from '../js/config.js?v=6';
-import { newState, applyResult } from '../js/state.js?v=6';
+import { parseTactic, parseMove } from '../js/parser.js?v=7';
+import { resolveFight, winRate } from '../js/fight.js?v=7';
+import { foes } from '../js/foes.js?v=7';
+import { actionByWord } from '../js/lexicon.js?v=7';
+import { config } from '../js/config.js?v=7';
+import { newState, applyResult } from '../js/state.js?v=7';
 
 const start = { ...config.startStats };
 const tests = [];
@@ -63,6 +63,16 @@ test('lone element means cast', () => {
   eq(m.action, 'cast'); eq(m.skill, 'magic');
 });
 
+test('review fixes: foe names, freeze the water, cast water diff 2, push him back, possessives', () => {
+  ok(tac('push the golem into the pit', 'golem').ok, 'golem name');
+  ok(tac('punch the bully', 'bully').ok, 'bully name');
+  ok(tac('pour water into the cracks, then freeze the water in the cracks', 'golem').ok, 'freeze the water');
+  eq(parseMove('cast water into the cracks', foes.golem).difficulty, 2);
+  ok(tac('push him back', 'bully').ok, 'push him back');
+  const m = parseMove("lure it to the pit's edge", foes.golem);
+  ok(m.ok, `possessive: ${m.problems}`); eq(m.target, 'edge');
+});
+
 // ---------- fight rules ----------
 test('fireball fizzles at magic 1', () => {
   const r = resolveFight(tac('cast a fireball at it', 'golem').moves, start, foes.golem, 5);
@@ -118,7 +128,8 @@ test('bully: a dodged swing leaves him exposed (next hit x2)', () => {
   const i = r.log.findIndex((l) => l.text.includes('wide open'));
   ok(i >= 0, 'no exposed line in log');
   const hit = r.log.slice(i + 1).find((l) => l.who === 'you' && l.text.includes('damage'));
-  ok(!hit || hit.text.includes('8 damage'), `exposed hit should be x2: ${hit && hit.text}`);
+  ok(hit, 'no hit after the exposed line');
+  ok(hit.text.includes('8 damage'), `exposed hit should be x2: ${hit.text}`);
 });
 
 // ---------- state: attempt cost ----------

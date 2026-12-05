@@ -1,11 +1,11 @@
 // puzzle gate ui: foe tabs + clues, test sliders, tactic input with live "read as", fight log, attempts.
 // all rules live in the engine (parser.js, fight.js, state.js); this file only draws and wires.
-import { config } from './config.js?v=6';
-import { foes, foeOrder } from './foes.js?v=6';
-import { parseTactic } from './parser.js?v=6';
-import { resolveFight, moveChance, playerMaxHp } from './fight.js?v=6';
-import { hashSeed } from './rng.js?v=6';
-import { load, save, newState, applyResult } from './state.js?v=6';
+import { config } from './config.js?v=7';
+import { foes, foeOrder } from './foes.js?v=7';
+import { parseTactic } from './parser.js?v=7';
+import { resolveFight, moveChance, playerMaxHp } from './fight.js?v=7';
+import { hashSeed } from './rng.js?v=7';
+import { load, save, newState, applyResult } from './state.js?v=7';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -46,7 +46,8 @@ function drawReading() {
   parsed = parseTactic(text, foes[foeId]);
   if (!text.trim()) { $('reading').innerHTML = '<div class="muted">Type your tactic. Each move is shown here as the game reads it.</div>'; $('fight').disabled = true; $('hint').textContent = ''; return; }
   const rows = parsed.moves.map((m, i) => {
-    const words = m.text.replace(/[a-z']+/g, (w) => (m.unknown.includes(w) ? `<span class="unk">${w}</span>` : w));
+    // escape the typed text first, then mark unknown words (they are plain letters, safe after escaping)
+    const words = esc(m.text).replace(/[a-z']+/g, (w) => (m.unknown.includes(w) ? `<span class="unk">${w}</span>` : w));
     let line = `<span class="n">${i + 1}.</span>"${words}"`;
     if (m.action) {
       const ch = moveChance(m, state.stats);

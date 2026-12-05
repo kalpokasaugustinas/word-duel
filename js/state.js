@@ -1,7 +1,7 @@
 // game state: plain serializable object (save = json in localStorage).
 // attempt cost: a loss pays nothing and you wake up the next day; a win pays the foe's reward.
-import { config } from './config.js?v=6';
-import { foes } from './foes.js?v=6';
+import { config } from './config.js?v=7';
+import { foes } from './foes.js?v=7';
 
 export const saveVersion = 1;
 const key = 'wordduel.save';

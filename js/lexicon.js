@@ -26,7 +26,7 @@ export const actions = {
   pull: { skill: 'strength', diff: 1, tags: ['pull'], words: [...verb('pull'), ...verb('drag', 'dragging', 'dragged'), ...verb('yank')] },
   grab: { skill: 'strength', diff: 1, tags: ['grab'], words: [...verb('grab', 'grabbing', 'grabbed'), ...verb('seize'), ...verb('grapple'), ...verb('wrestle'), ...verb('twist')] },
   lure: { skill: 'agility', diff: 1, tags: ['lure'], words: [...verb('lure'), ...verb('taunt'), ...verb('bait'), ...verb('provoke'), ...verb('tease'), 'lead', 'leads', 'leading', 'led', ...verb('coax')] },
-  move: { skill: 'agility', diff: 1, tags: ['move'], words: ['run', 'runs', 'running', 'ran', 'go', 'goes', 'going', 'went', ...verb('walk'), ...verb('step', 'stepping', 'stepped'), ...verb('retreat'), ...verb('move'), ...verb('back'), ...verb('circle')] },
+  move: { skill: 'agility', diff: 1, tags: ['move'], words: ['run', 'runs', 'running', 'ran', 'go', 'goes', 'going', 'went', ...verb('walk'), ...verb('step', 'stepping', 'stepped'), ...verb('retreat'), ...verb('move'), ...verb('circle')] },
   trip: { skill: 'agility', diff: 2, tags: ['trip'], words: [...verb('trip', 'tripping', 'tripped'), 'sweep', 'sweeps', 'sweeping', 'swept'] },
   dodge: { skill: 'agility', diff: 1, tags: ['dodge'], words: [...verb('dodge'), ...verb('evade'), ...verb('duck'), ...verb('sidestep'), ...verb('weave')] },
   block: { skill: 'strength', diff: 1, tags: ['block'], words: [...verb('block'), ...verb('parry', 'parries', 'parried'), ...verb('guard')] },
@@ -79,7 +79,7 @@ export const fillers = new Set(('a an the this that these those his her its thei
   'around behind near next by about against under above through across again once more just try tries trying use uses using ' +
   'make makes making let get gets getting got can will would should could do does did be is are was were been being ' +
   'very really quite all some any every one two three first after before away there here what if not no ' +
-  'fall falls falling fell tired till edge\'s himself itself myself while whole own other each both s').split(/\s+/));
+  'fall falls falling fell tired till back himself itself myself while whole own other each both s').split(/\s+/));
 // note: "edge" is a foe target word, handled by the foe's own list
 
 // ---------- lookup tables built once ----------

@@ -1,8 +1,8 @@
 // mock parser for the puzzle gate: turns a typed tactic into 1-3 moves using only the word lists.
 // later the local llm does the reading (typos, other languages) and hands its words to the same lists.
 // interface stays: parseTactic(text, foe) -> { moves, problems, ok }
-import { config } from './config.js?v=6';
-import { actions, things, elements, howWords, howPhrases, fillers, actionByWord, thingByWord, bodyByWord, foePronouns } from './lexicon.js?v=6';
+import { config } from './config.js?v=7';
+import { actions, things, elements, howWords, howPhrases, fillers, actionByWord, thingByWord, bodyByWord, foePronouns } from './lexicon.js?v=7';
 
 // words that make the next noun a target ("throw a rock AT his head")
 const preps = new Set(['at', 'into', 'onto', 'on', 'to', 'toward', 'towards', 'under', 'over', 'in', 'near', 'against', 'off', 'inside']);
@@ -25,7 +25,8 @@ export function parseMove(text, foe) {
   for (const [phrase, eff] of Object.entries(howPhrases)) {
     if (rest.includes(` ${phrase} `)) { move.effort += eff; rest = rest.replace(` ${phrase} `, ' '); }
   }
-  const words = rest.match(/[a-z']+/g) || [];
+  // tokens: strip possessive 's and stray quotes ("pit's" -> pit)
+  const words = (rest.match(/[a-z']+/g) || []).map((w) => w.replace(/'s$/, '').replace(/^'+|'+$/g, '')).filter(Boolean);
   const foeTargets = foe ? foe.targetByWord : new Map();
   let afterPrep = false;
   for (const w of words) {
@@ -61,7 +62,9 @@ export function parseMove(text, foe) {
   move.tags = [...tags];
 
   // one element per move (no "fire, ice and salt" shotgun)
-  const els = move.tags.filter((g) => elements.includes(g));
+  // an element verb (freeze, ignite, zap) acts on its thing: "freeze the water" is one element, not two
+  const actEls = act.tags.filter((g) => elements.includes(g));
+  const els = actEls.length ? actEls : move.tags.filter((g) => elements.includes(g));
   if (els.length > 1) move.problems.push(`One element per move (found ${els.join(', ')}).`);
 
   // needs a thing
@@ -73,7 +76,8 @@ export function parseMove(text, foe) {
   let skill = act.skill;
   let diff = act.diff;
   const elDiffs = elementThings.map((t) => things[t].diff || 1);
-  if (act.skill === 'magic') diff = Math.max(diff, ...elDiffs);
+  if (move.action === 'cast' && elDiffs.length) diff = Math.max(...elDiffs);
+  else if (act.skill === 'magic') diff = Math.max(diff, ...elDiffs);
   else if ((move.action === 'throw') && elementThings.some((t) => t !== 'water')) { skill = 'magic'; diff = Math.max(...elDiffs); }
   move.skill = skill;
   move.difficulty = skill === 'none' ? 0 : Math.max(1, diff + move.effort * config.effortDifficulty);

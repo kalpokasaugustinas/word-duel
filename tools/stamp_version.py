@@ -39,11 +39,26 @@ def stamp_js(src):
     return re.sub(r"""((?:from\s+|import\s*\(\s*)(['"])\.{1,2}/[^'"?]+\.js)(\?v=\d+)?\2""", rf"\g<1>?v={build}\g<2>", src)
 
 
-rewrite(root / "index.html", stamp_html)
+def git_lines(*args):
+    # run a git command in the repo and return its output lines
+    out = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True).stdout
+    return [line for line in out.splitlines() if line]
+
+
 skip = {"node_modules", "tools", "dist"}   # dist = build output (copies of the game), never stamped
-for js in root.rglob("*.js"):
-    if not skip & set(js.relative_to(root).parts):
-        rewrite(js, stamp_js)
+# only tracked files: ignored/untracked files (scratch, .local, results) are never rewritten or staged
+targets = [root / "index.html"] + [root / f for f in git_lines("ls-files", "*.js") if not skip & set(Path(f).parts)]
+if stage:
+    # staging a file with unstaged edits would commit someone else's half-done work: stop instead
+    dirty = set(git_lines("diff", "--name-only"))
+    blocked = [str(t.relative_to(root)).replace("\\", "/") for t in targets if str(t.relative_to(root)).replace("\\", "/") in dirty]
+    if blocked:
+        print("stamp: unstaged changes in " + ", ".join(blocked) + " - stage or stash them first (stamping would commit them)")
+        sys.exit(1)
+
+rewrite(targets[0], stamp_html)
+for js in targets[1:]:
+    rewrite(js, stamp_js)
 
 if stage and changed:
     subprocess.run(["git", "add", *changed], cwd=root, check=True)

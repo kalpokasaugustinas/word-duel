@@ -16,6 +16,7 @@ const foeList = [
     targets: {
       cracks: ['crack', 'cracks', 'moss', 'seam', 'seams', 'gap', 'gaps'],
       edge: ['edge', 'pit', 'hole', 'ledge', 'cliff', 'brink', 'abyss'],
+      foe: ['golem', 'golems', 'statue', 'giant'],
     },
     resist: { fire: 0.2, blunt: 0.3, sharp: 0.3 },
     resistText: {
@@ -49,6 +50,7 @@ const foeList = [
       rope: ['rope', 'ropes', 'chain', 'cord'],
       chandelier: ['chandelier', 'chandeliers', 'lamp'],
       barrel: ['barrel', 'barrels', 'keg', 'ale'],
+      foe: ['bully', 'farmhand', 'man', 'guy', 'brute'],
     },
     resist: {},
     resistText: {},
