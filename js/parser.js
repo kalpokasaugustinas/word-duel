@@ -1,8 +1,8 @@
 // mock parser for the puzzle gate: turns a typed tactic into 1-3 moves using only the word lists.
 // later the local llm does the reading (typos, other languages) and hands its words to the same lists.
 // interface stays: parseTactic(text, foe) -> { moves, problems, ok }
-import { config } from './config.js?v=10';
-import { actions, things, elements, howWords, howPhrases, fillers, actionByWord, thingByWord, bodyByWord, foePronouns } from './lexicon.js?v=10';
+import { config } from './config.js?v=11';
+import { actions, things, elements, howWords, howPhrases, fillers, actionByWord, thingByWord, bodyByWord, foePronouns } from './lexicon.js?v=11';
 
 // words that make the next noun a target ("throw a rock AT his head")
 const preps = new Set(['at', 'into', 'onto', 'on', 'to', 'toward', 'towards', 'under', 'over', 'in', 'near', 'against', 'off', 'inside']);
@@ -81,7 +81,7 @@ export function parseMove(text, foe) {
   else if ((move.action === 'throw') && elementThings.some((t) => t !== 'water')) { skill = 'magic'; diff = Math.max(...elDiffs); }
   move.skill = skill;
   move.difficulty = skill === 'none' ? 0 : Math.max(1, diff + move.effort * config.effortDifficulty);
-  if (!move.target && skill !== 'none' && !['dodge', 'block', 'wait', 'move'].includes(move.action)) move.target = 'foe';
+  if (!move.target && skill !== 'none' && !['dodge', 'jump', 'block', 'wait', 'move'].includes(move.action)) move.target = 'foe';
   return finish(move);
 }
 
@@ -96,8 +96,8 @@ export function parseTactic(text, foe) {
   const parts = splitMoves(text || '');
   const moves = parts.map((p) => parseMove(p, foe));
   const problems = [];
-  if (!moves.length) problems.push('Type a tactic, e.g. "dodge, then throw a rock at his head".');
-  if (moves.length > config.maxMoves) problems.push(`Max ${config.maxMoves} moves: shorten your tactic.`);
+  if (!moves.length) problems.push('Type what you do, e.g. "throw a rock at his head".');
+  if (moves.length > config.maxMoves) problems.push(config.maxMoves === 1 ? 'One action per turn: type only what you do now.' : `Max ${config.maxMoves} moves: shorten your tactic.`);
   const ok = !problems.length && moves.every((m) => m.ok);
   return { moves: moves.slice(0, config.maxMoves + 2), problems, ok };
 }

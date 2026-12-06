@@ -1,5 +1,5 @@
 # smoke test: loads the game at pc (1280x720) and phone (390x844) size, drives the real ui
-# (type a tactic, check the reading, fight, skip the log), checks errors, saves screenshots.
+# (start a fight, type one action per turn, check the reading and the log), checks errors, saves screenshots.
 # usage: python tools/smoke_test.py [screenshot folder]
 import http.server
 import socket
@@ -55,29 +55,41 @@ def main():
             pg.evaluate("localStorage.clear()")
             pg.reload()
             pg.wait_for_function("window.__wordduel")
-            # unknown word blocks the fight button
-            pg.fill("#tactic", "drench him with a trebuchet")
-            check(pg.is_disabled("#fight"), f"{name}: unknown word disables fight", fails)
-            check("trebuchet" in pg.inner_text("#reading"), f"{name}: unknown word is shown", fails)
-            # bully: the clue solution is read and confirmable
+            # bully: start a fight, the first tell shows, typing is enabled
             pg.click("[data-foe=bully]")
-            pg.fill("#tactic", "cut the rope, then punch him")
-            check(not pg.is_disabled("#fight"), f"{name}: valid tactic enables fight", fails)
+            pg.click("#start")
+            check(pg.locator("#log .tell").count() == 1, f"{name}: first foe tell is shown", fails)
+            check(not pg.is_visible("#start"), f"{name}: start button hidden during the fight", fails)
+            # unknown word and two actions block the turn
+            pg.fill("#tactic", "drench him with a trebuchet")
+            check(pg.is_disabled("#act"), f"{name}: unknown word disables the turn", fails)
+            check("trebuchet" in pg.inner_text("#reading"), f"{name}: unknown word is shown", fails)
+            pg.fill("#tactic", "cut the rope and punch him")
+            check(pg.is_disabled("#act") and "One action per turn" in pg.inner_text("#reading"), f"{name}: two actions are blocked", fails)
+            # one action: read, confirmed with enter, a turn happens
+            pg.fill("#tactic", "cut the rope")
+            check(not pg.is_disabled("#act"), f"{name}: one valid action enables the turn", fails)
             check("Cut" in pg.inner_text("#reading") and "rope" in pg.inner_text("#reading"), f"{name}: reading shows cut -> rope", fails)
             pg.screenshot(path=str(out / f"{name}_reading.png"))
             day = pg.evaluate("window.__wordduel.state.day")
-            pg.click("#fight")
-            pg.wait_for_selector("#skip:not([hidden])")
-            pg.click("#skip")
-            pg.wait_for_selector("#result:not([hidden])")
+            pg.press("#tactic", "Enter")
+            check(pg.locator("#log .turn").count() == 1, f"{name}: turn 1 is logged", fails)
+            check("Turn 2/" in pg.inner_text("#status"), f"{name}: status moves to turn 2", fails)
+            # punch until the fight ends (max 15 turns)
+            for _ in range(20):
+                if pg.is_visible("#result"):
+                    break
+                pg.fill("#tactic", "punch him")
+                pg.press("#tactic", "Enter")
+            check(pg.is_visible("#result"), f"{name}: fight ends with a result", fails)
             check(pg.evaluate("window.__wordduel.state.day") == day + 1, f"{name}: fight moves to the next day", fails)
-            check(pg.locator("#log div").count() > 2, f"{name}: fight log has lines", fails)
+            check(pg.locator("#log .tell").count() >= 2, f"{name}: several tells shown", fails)
             check("Fight #1" in pg.inner_text("#result"), f"{name}: result shows the fight counter", fails)
             check("#1" in pg.inner_text("#history"), f"{name}: history shows the fight counter", fails)
-            check("Typed: \"cut the rope" in pg.evaluate("window.__wordduel.fightsText()"), f"{name}: copy text has the fight", fails)
+            check('typed "cut the rope"' in pg.evaluate("window.__wordduel.fightsText()"), f"{name}: copy text has the turns", fails)
             pg.wait_for_timeout(300)
             lines = playserve.log_file.read_text(encoding="utf-8").splitlines() if playserve.log_file.exists() else []
-            check(any('"type": "fight"' in l and "cut the rope" in l for l in lines), f"{name}: fight record saved to the log file", fails)
+            check(any('"type": "fight"' in l and '"typed": "cut the rope"' in l and '"tell"' in l for l in lines), f"{name}: fight record with turns saved to the log file", fails)
             pg.screenshot(path=str(out / f"{name}_fight.png"), full_page=True)
             pg.close()
         b.close()

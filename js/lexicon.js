@@ -29,6 +29,7 @@ export const actions = {
   move: { skill: 'agility', diff: 1, tags: ['move'], words: ['run', 'runs', 'running', 'ran', 'go', 'goes', 'going', 'went', ...verb('walk'), ...verb('step', 'stepping', 'stepped'), ...verb('retreat'), ...verb('move'), ...verb('circle')] },
   trip: { skill: 'agility', diff: 2, tags: ['trip'], words: [...verb('trip', 'tripping', 'tripped'), 'sweep', 'sweeps', 'sweeping', 'swept'] },
   dodge: { skill: 'agility', diff: 1, tags: ['dodge'], words: [...verb('dodge'), ...verb('evade'), ...verb('duck'), ...verb('sidestep'), ...verb('weave')] },
+  jump: { skill: 'agility', diff: 1, tags: ['jump'], words: [...verb('jump'), ...verb('leap', 'leapt'), ...verb('hop', 'hopping', 'hopped'), ...verb('vault')] },
   block: { skill: 'strength', diff: 1, tags: ['block'], words: [...verb('block'), ...verb('parry', 'parries', 'parried'), ...verb('guard')] },
   pour: { skill: 'strength', diff: 1, tags: ['pour'], objIsThing: true, words: [...verb('pour'), ...verb('splash'), ...verb('spill'), ...verb('empty', 'empties', 'emptied')] },
   soak: { skill: 'strength', diff: 1, tags: ['pour', 'water'], words: [...verb('soak'), ...verb('drench'), ...verb('douse'), ...verb('wet', 'wetting', 'wetted'), ...verb('flood')] },

@@ -1,14 +1,12 @@
-// fight engine: no dom, seeded, so it runs headless in tests and sims.
-// the tactic's moves repeat in order each round until someone falls or the rounds run out.
+// fight engine: turn based, no dom, seeded, so it runs headless in tests and sims.
+// each turn: the foe shows a tell (what it is about to do), the player types one action,
+// the player's action resolves, then the foe's telegraphed move, then the foe picks its next move.
 // rules decide everything: skill vs difficulty, foe combos (puzzle solutions), resistances, statuses.
-import { config } from './config.js?v=10';
-import { makeRng } from './rng.js?v=10';
-import { actions, things } from './lexicon.js?v=10';
+import { config } from './config.js?v=11';
+import { makeRng } from './rng.js?v=11';
+import { actions, things } from './lexicon.js?v=11';
 
 const damaging = new Set(['hit', 'kick', 'throw', 'cut', 'stab', 'cast', 'ignite', 'freeze', 'zap', 'push', 'pull', 'grab']);
-const verbText = { hit: 'hit', kick: 'kick', throw: 'throw', cut: 'cut', stab: 'stab', push: 'push', pull: 'pull', grab: 'grab',
-  lure: 'lure', move: 'move', trip: 'trip', dodge: 'dodge', block: 'block', pour: 'pour', soak: 'soak', freeze: 'freeze',
-  ignite: 'ignite', zap: 'zap', cast: 'cast', wait: 'wait' };
 
 export function playerMaxHp(stats) { return config.hpBase + config.hpPerStrength * stats.strength; }
 
@@ -40,112 +38,174 @@ function resistOf(foe, move) {
   return { mult, lines };
 }
 
-export function resolveFight(moves, stats, foe, seed = 1) {
-  const rng = makeRng(seed);
-  const log = [];
-  const reasons = new Set();
-  const say = (who, text) => log.push({ who, text });
-  const st = {};                     // foe statuses: soaked, atEdge, down (skips attack), exposed (next hit x2), frozen, blind (rounds left)
-  const used = new Set();            // one-time arena objects already used
-  let hp = playerMaxHp(stats);
-  let foeHp = foe.hp;
-  let round = 0;
-  let result = null;
+// pick one line from a list of text variants
+function pick(f, list) { return list[Math.floor(f.rng() * list.length)]; }
 
-  while (!result && round < config.maxRounds) {
-    round += 1;
-    const move = moves[(round - 1) % moves.length];
-    let dodging = false;
-    let blocking = false;
-    const name = verbText[move.action] || move.action;
-
-    // ---------- player move ----------
-    let combo = foe.combos.find((c) => comboMatches(c, move, st));
-    if (combo && combo.once && used.has(combo.once)) {
-      // the arena object is used up: the move turns into a normal attack on the foe
-      say('you', combo.usedText);
-      combo = null;
-    }
-    if (combo && combo.min && stats[combo.min.skill] < combo.min.level) {
-      // a power route the character is not strong enough for yet
-      const t = combo.failText.replace('{have}', stats[combo.min.skill]).replace('{need}', combo.min.level);
-      say('you', t);
-      reasons.add(t);
-    } else {
-      const chance = moveChance(move, stats);
-      if (chance === 0) {
-        const t = `Your ${name} fizzles: ${move.skill} ${stats[move.skill]}, needs ${move.difficulty}.`;
-        say('you', t);
-        reasons.add(`${cap(name)} needs ${move.skill} ${move.difficulty} (you have ${stats[move.skill]}). Train it, or find another way.`);
-      } else if (rng() >= chance) {
-        say('you', `You try to ${name}, but it goes wrong.`);
-      } else if (combo) {
-        // a puzzle solution step
-        say('you', combo.text);
-        if (combo.once) used.add(combo.once);
-        if (combo.set) st[combo.set] = true;
-        if (combo.kill) foeHp = 0;
-        if (combo.damage) foeHp -= combo.damage;
-        if (combo.down) { st.down = true; st.exposed = true; }
-      } else {
-        // generic effect of the action
-        const skill = stats[move.skill] || 0;
-        if (move.action === 'dodge') { dodging = true; say('you', 'You stay light on your feet, ready to dodge.'); }
-        else if (move.action === 'block') { blocking = true; say('you', 'You raise your guard.'); }
-        else if (move.action === 'wait') say('you', 'You wait and watch.');
-        else if (move.action === 'lure' || move.action === 'move') say('you', 'You move around, but nothing comes of it.');
-        else if (move.action === 'pour' || move.action === 'soak') say('you', 'You splash water on it. It drips off.');
-        else if (move.action === 'trip') {
-          if (foe.noTrip) { say('you', foe.noTrip); reasons.add(foe.noTrip); }
-          else { st.down = true; st.exposed = true; say('you', 'You sweep his legs. He crashes to the floor!'); }
-        } else if (move.action === 'throw' && move.things.includes('mud') && move.target === 'eyes') {
-          st.blind = config.blindRounds; say('you', 'Mud in the eyes! It can barely see.');
-        } else if (damaging.has(move.action)) {
-          const { mult, lines } = resistOf(foe, move);
-          let dmg = (config.dmgBase + skill + move.effort) * mult;
-          if (st.exposed) { dmg *= config.downBonus; st.exposed = false; }
-          dmg = Math.max(0, Math.round(dmg));
-          foeHp -= dmg;
-          say('you', `Your ${name} lands: ${dmg} damage.${lines.length ? ' ' + lines.join(' ') : ''}`);
-          for (const l of lines) reasons.add(l);
-          if (move.tags.includes('cold')) st.frozen = true;
-        } else {
-          say('you', `You ${name}. Nothing much happens.`);
-        }
-      }
-    }
-    if (foeHp <= 0) { result = 'win'; break; }
-
-    // ---------- foe turn ----------
-    if (st.down) { say('foe', `${foe.name} is down and can't strike back.`); st.down = false; }
-    else if (st.frozen) { say('foe', `${foe.name} is frozen stiff for a moment.`); st.frozen = false; }
-    else if (round % foe.attackEvery !== 0) { say('foe', `${foe.name} gathers itself slowly.`); }
-    else {
-      let miss = 0;
-      if (dodging) miss = Math.max(miss, foe.slow ? config.dodgeMissSlow : config.dodgeMiss);
-      if (st.blind) { miss = Math.max(miss, config.blindMiss); st.blind -= 1; }
-      if (rng() < miss) {
-        // a slow foe that misses a dodge stumbles past you: your next hit counts double
-        if (dodging && foe.slow) { st.exposed = true; say('foe', `${foe.name} lunges, misses and stumbles past you, wide open.`); }
-        else say('foe', `${foe.name} swings and misses.`);
-      }
-      else {
-        const dmg = Math.round(foe.atk * (blocking ? config.blockCut : 1));
-        hp -= dmg;
-        say('foe', `${foe.name} hits you: -${dmg} HP (${Math.max(0, hp)} left).`);
-      }
-    }
-    if (hp <= 0) result = 'lose';
-  }
-  if (!result) { result = 'lose'; reasons.add(`You run out of strength after ${config.maxRounds} rounds.`); }
-  if (result === 'lose' && foeHp > 0 && hp <= 0 && !reasons.size) reasons.add('Your moves were not enough. Read the clues again.');
-  return { win: result === 'win', rounds: round, hp: Math.max(0, hp), foeHp: Math.max(0, foeHp), log, reasons: [...reasons] };
+// the foe's next move: weighted random from the moves it can do now, never the same twice in a row
+function pickIntent(f) {
+  let pool = f.foe.moves.filter((m) => !(m.needs && f.used.has(m.needs)));
+  if (pool.length > 1 && f.intent) pool = pool.filter((m) => m.id !== f.intent.id);
+  const total = pool.reduce((s, m) => s + m.weight, 0);
+  let r = f.rng() * total;
+  for (const m of pool) { r -= m.weight; if (r < 0) return m; }
+  return pool[pool.length - 1];
 }
 
-// win rate of a tactic over many seeds (for sims and tests)
-export function winRate(moves, stats, foe, n = 300) {
+// start a fight: returns the fight object that takeTurn() advances
+export function startFight(stats, foe, seed = 1) {
+  const f = {
+    foe, stats: { ...stats }, rng: makeRng(seed),
+    hp: playerMaxHp(stats), maxHp: playerMaxHp(stats), foeHp: foe.hp,
+    st: {},              // foe statuses: soaked/atEdge (turns left), down, frozen (skip its move), exposed (next hit x2), blind (turns left)
+    held: false,         // the player is held (bully grab): next action is harder, dodging fails
+    used: new Set(),     // one-time arena objects already used
+    turn: 0, intent: null, result: null, reasons: new Set(), log: [],
+  };
+  f.intent = pickIntent(f);
+  f.log.push({ turn: 1, who: 'tell', text: pick(f, f.intent.tells) });
+  return f;
+}
+
+// play one turn with one parsed move; returns the log lines of this turn
+export function takeTurn(f, move) {
+  if (f.result) return [];
+  f.turn += 1;
+  const lines = [];
+  const say = (who, text) => { const l = { turn: f.turn, who, text }; lines.push(l); f.log.push(l); };
+  const { foe, st, stats } = f;
+  const name = move.action;
+  let react = null;   // 'dodge' | 'jump' | 'block' when the player's defence worked
+
+  // ---------- player action ----------
+  let combo = foe.combos.find((c) => comboMatches(c, move, st));
+  if (combo && combo.once && f.used.has(combo.once)) {
+    // the arena object is used up: the move turns into a normal attack on the foe
+    say('you', combo.usedText);
+    combo = null;
+  }
+  let chance = moveChance(move, stats);
+  if (f.held) {
+    // held: dodging is impossible, everything else is harder
+    if (move.action === 'dodge' || move.action === 'jump') chance = 0;
+    else chance *= config.heldPenalty;
+  }
+  if (combo && combo.min && stats[combo.min.skill] < combo.min.level) {
+    // a power route the character is not strong enough for yet
+    const t = combo.failText.replace('{have}', stats[combo.min.skill]).replace('{need}', combo.min.level);
+    say('you', t);
+    f.reasons.add(t);
+  } else if (moveChance(move, stats) === 0) {
+    say('you', `Your ${name} fizzles: ${move.skill} ${stats[move.skill]}, needs ${move.difficulty}.`);
+    f.reasons.add(`${cap(name)} needs ${move.skill} ${move.difficulty} (you have ${stats[move.skill]}). Train it, or find another way.`);
+  } else if (f.rng() >= chance) {
+    say('you', f.held ? `He holds you too tight: your ${name} goes nowhere.` : `You try to ${name}, but it goes wrong.`);
+  } else if (combo) {
+    // a puzzle solution step
+    say('you', combo.text);
+    if (combo.once) f.used.add(combo.once);
+    if (combo.set) st[combo.set] = combo.lasts || 99;
+    if (combo.kill) f.foeHp = 0;
+    if (combo.damage) f.foeHp -= combo.damage;
+    if (combo.down) { st.down = true; st.exposed = true; }
+  } else {
+    // generic effect of the action
+    const skill = stats[move.skill] || 0;
+    if (move.action === 'dodge') { react = 'dodge'; say('you', 'You stay light on your feet, ready to dodge.'); }
+    else if (move.action === 'jump') { react = 'jump'; say('you', 'You crouch, ready to jump.'); }
+    else if (move.action === 'block') { react = 'block'; say('you', 'You raise your guard.'); }
+    else if (move.action === 'wait') say('you', 'You wait and watch.');
+    else if (move.action === 'lure' || move.action === 'move') say('you', 'You move around, but nothing comes of it.');
+    else if (move.action === 'pour' || move.action === 'soak') say('you', 'You splash water on it. It drips off.');
+    else if (move.action === 'trip') {
+      if (foe.noTrip) { say('you', foe.noTrip); f.reasons.add(foe.noTrip); }
+      else { st.down = true; st.exposed = true; say('you', 'You sweep his legs. He crashes to the floor!'); }
+    } else if (move.action === 'throw' && move.things.includes('mud') && move.target === 'eyes') {
+      st.blind = config.blindTurns; say('you', 'Mud in the eyes! It can barely see.');
+    } else if (damaging.has(move.action)) {
+      const { mult, lines: rl } = resistOf(foe, move);
+      let dmg = (config.dmgBase + skill + move.effort) * mult;
+      if (st.exposed) { dmg *= config.downBonus; st.exposed = false; }
+      dmg = Math.max(0, Math.round(dmg));
+      f.foeHp -= dmg;
+      say('you', `Your ${name} lands: ${dmg} damage.${rl.length ? ' ' + rl.join(' ') : ''}`);
+      for (const l of rl) f.reasons.add(l);
+      if (move.tags.includes('cold')) st.frozen = true;
+    } else {
+      say('you', `You ${name}. Nothing much happens.`);
+    }
+  }
+  f.held = false;
+  if (f.foeHp <= 0) { f.result = 'win'; return lines; }
+
+  // ---------- foe move (the one it telegraphed) ----------
+  const m = f.intent;
+  if (st.down) { say('foe', `${foe.name} is down: ${m.cancel || 'its move never comes'}.`); st.down = false; }
+  else if (st.frozen) { say('foe', `${foe.name} is frozen stiff: ${m.cancel || 'its move never comes'}.`); st.frozen = false; }
+  else if (m.dmg) {
+    // an attack: dodge / jump give a miss chance per move, block cuts damage, blindness adds misses
+    let miss = react === 'dodge' || react === 'jump' ? (m.avoid[react] || 0) : 0;
+    if (st.blind) { miss = Math.max(miss, config.blindMiss); }
+    if (f.rng() < miss) {
+      say('foe', pick(f, m.misses));
+      if (m.onMiss === 'exposed') st.exposed = true;
+      if (m.onMiss === 'stuck') { st.down = true; st.exposed = true; }   // stuck / stumbled: skips its next move, your next hit x2
+    } else {
+      const cut = react === 'block' && !m.unblockable ? config.blockCut : 1;
+      const dmg = Math.round(m.dmg * cut);
+      f.hp -= dmg;
+      say('foe', `${pick(f, m.hits)} -${dmg} HP${cut < 1 ? ' (blocked half)' : ''}, ${Math.max(0, f.hp)} left.`);
+      if (m.holds) f.held = true;
+    }
+    if (m.uses) f.used.add(m.uses);
+  } else {
+    // no attack: rest, heal, taunt
+    if (m.heal) f.foeHp = Math.min(foe.hp, f.foeHp + m.heal);
+    say('foe', pick(f, m.done) + (m.heal ? ` (+${m.heal} HP)` : ''));
+    if (m.uses) f.used.add(m.uses);
+  }
+  if (st.blind) st.blind -= 1;
+  // timed statuses run out (e.g. the golem steps back from the edge)
+  for (const c of foe.combos) {
+    if (c.set && c.lasts && st[c.set]) {
+      st[c.set] -= 1;
+      if (!st[c.set]) { delete st[c.set]; if (c.endText) say('foe', c.endText); }
+    }
+  }
+  if (f.hp <= 0) { f.result = 'lose'; return lines; }
+  if (f.turn >= config.maxTurns) {
+    f.result = 'lose';
+    f.reasons.add(`You run out of strength after ${config.maxTurns} turns.`);
+    return lines;
+  }
+
+  // ---------- next tell ----------
+  f.intent = pickIntent(f);
+  say('tell', pick(f, f.intent.tells));
+  return lines;
+}
+
+// summary of a finished fight (same shape the ui and the record use)
+export function fightResult(f) {
+  const reasons = new Set(f.reasons);
+  if (f.result === 'lose' && f.hp <= 0 && !reasons.size) reasons.add('Your moves were not enough. Read the clues and the foe\'s tells again.');
+  return { win: f.result === 'win', rounds: f.turn, hp: Math.max(0, f.hp), foeHp: Math.max(0, f.foeHp), log: f.log, reasons: [...reasons] };
+}
+
+// whole fight for tests and sims. script = array of moves (used in turn, repeating)
+// or a function (fight) => move, which can react to the foe's tell (fight.intent.id)
+export function resolveFight(script, stats, foe, seed = 1) {
+  const f = startFight(stats, foe, seed);
+  while (!f.result) {
+    const move = typeof script === 'function' ? script(f) : script[f.turn % script.length];
+    takeTurn(f, move);
+  }
+  return fightResult(f);
+}
+
+// win rate over many seeds (for sims and tests)
+export function winRate(script, stats, foe, n = 300) {
   let w = 0;
-  for (let i = 1; i <= n; i++) if (resolveFight(moves, stats, foe, i * 7919).win) w++;
+  for (let i = 1; i <= n; i++) if (resolveFight(script, stats, foe, i * 7919).win) w++;
   return w / n;
 }
 

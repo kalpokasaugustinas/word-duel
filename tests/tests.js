@@ -1,11 +1,11 @@
 // headless tests for the engine (parser, word lists, fight rules, puzzle routes).
 // run with: python tools/run_tests.py  (loads tests/index.html in chrome and reads window.__results)
-import { parseTactic, parseMove } from '../js/parser.js?v=10';
-import { resolveFight, winRate } from '../js/fight.js?v=10';
-import { foes } from '../js/foes.js?v=10';
-import { actionByWord } from '../js/lexicon.js?v=10';
-import { config } from '../js/config.js?v=10';
-import { newState, applyResult } from '../js/state.js?v=10';
+import { parseTactic, parseMove, splitMoves } from '../js/parser.js?v=11';
+import { resolveFight, winRate, startFight, takeTurn } from '../js/fight.js?v=11';
+import { foes } from '../js/foes.js?v=11';
+import { actionByWord } from '../js/lexicon.js?v=11';
+import { config } from '../js/config.js?v=11';
+import { newState, applyResult } from '../js/state.js?v=11';
 
 const start = { ...config.startStats };
 const tests = [];
@@ -13,6 +13,10 @@ const test = (name, fn) => tests.push({ name, fn });
 const eq = (a, b, msg) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${msg || ''} expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`); };
 const ok = (c, msg) => { if (!c) throw new Error(msg || 'assertion failed'); };
 const tac = (text, foe) => parseTactic(text, foes[foe]);
+// a script of single actions, one per turn, repeating: "lure it to the edge, push it"
+const script = (text, foe) => splitMoves(text).map((t) => parseMove(t, foes[foe]));
+// a reactive policy: answer some tells with a set action, otherwise do the default
+const policy = (foe, answers, dflt) => { const a = Object.fromEntries(Object.entries(answers).map(([k, v]) => [k, parseMove(v, foes[foe])])); const d = script(dflt, foe); return (f) => a[f.intent.id] || d[f.turn % d.length]; };
 
 // ---------- word lists ----------
 test('exact words only: spark is fire, not spar/hit; rune is unknown', () => {
@@ -45,13 +49,13 @@ test('unknown words block confirming', () => {
   ok(t.moves[0].unknown.includes('trebuchet'));
 });
 test('one element per move', () => {
-  const t = tac('throw fire and ice', 'golem');   // "and" splits: two moves, fine
-  ok(t.ok, 'split moves are fine');
   const m = parseMove('cast fire ice', foes.golem);
   ok(m.problems.some((p) => p.startsWith('One element')), 'two elements in one move must be flagged');
 });
-test('max 3 moves', () => {
-  ok(!tac('dodge, kick him, dodge, kick him', 'bully').ok);
+test('one action per turn', () => {
+  const t = tac('lure it to the edge and push it', 'golem');
+  ok(!t.ok); ok(t.problems.some((p) => p.startsWith('One action per turn')));
+  ok(tac('jump', 'golem').ok, 'jump is an action');
 });
 test('effort raises difficulty', () => {
   eq(parseMove('throw a fireball', foes.golem).difficulty, 3);
@@ -66,7 +70,7 @@ test('lone element means cast', () => {
 test('review fixes: foe names, freeze the water, cast water diff 2, push him back, possessives', () => {
   ok(tac('push the golem into the pit', 'golem').ok, 'golem name');
   ok(tac('punch the bully', 'bully').ok, 'bully name');
-  ok(tac('pour water into the cracks, then freeze the water in the cracks', 'golem').ok, 'freeze the water');
+  ok(parseMove('freeze the water in the cracks', foes.golem).ok, 'freeze the water');
   eq(parseMove('cast water into the cracks', foes.golem).difficulty, 2);
   ok(tac('push him back', 'bully').ok, 'push him back');
   const m = parseMove("lure it to the pit's edge", foes.golem);
@@ -76,7 +80,7 @@ test('review fixes: foe names, freeze the water, cast water diff 2, push him bac
 // ---------- fight rules ----------
 test('fireball fizzles at magic 1', () => {
   const r = resolveFight(tac('cast a fireball at it', 'golem').moves, start, foes.golem, 5);
-  ok(!r.win); ok(r.log[0].text.includes('fizzles'));
+  ok(!r.win); ok(r.log.find((l) => l.who === 'you').text.includes('fizzles'));
 });
 test('fire is resisted by the golem, with a clue line', () => {
   const r = resolveFight(tac('cast a fireball at it', 'golem').moves, { ...start, magic: 5 }, foes.golem, 5);
@@ -88,11 +92,11 @@ test('golem cannot be tripped', () => {
 });
 test('push from afar needs strength 4', () => {
   const r = resolveFight(tac('push it into the pit', 'golem').moves, start, foes.golem, 5);
-  ok(!r.win); ok(r.log[0].text.includes('too heavy'));
+  ok(!r.win); ok(r.log.find((l) => l.who === 'you').text.includes('too heavy'));
 });
 
 // ---------- puzzle routes (win rates over many seeds) ----------
-const rate = (text, foe, stats) => winRate(tac(text, foe).moves, stats, foes[foe]);
+const rate = (text, foe, stats) => winRate(script(text, foe), stats, foes[foe]);
 test('golem: lure + push wins at starting stats (>= 60%)', () => {
   const w = rate('lure it to the edge, then push it', 'golem', start); ok(w >= 0.6, `win rate ${w}`);
 });
@@ -118,18 +122,46 @@ test('bully: brute force loses at start (<= 25%), wins at strength 5 (>= 60%)', 
 test('bully: chandelier is the strong clue solution (>= 85% at start)', () => {
   const w = rate('cut the rope, then punch him', 'bully', start); ok(w >= 0.85, `win rate ${w}`);
 });
-test('bully: partial clue routes work sometimes at start (barrel, dodge, mud: 30-70%)', () => {
-  for (const t of ['kick the barrel at him, then punch him', 'dodge, then punch him', 'throw mud in his eyes, kick the barrel at him, punch him']) {
-    const w = rate(t, 'bully', start); ok(w >= 0.3 && w <= 0.7, `${t}: ${w}`);
+test('bully: partial clue routes work sometimes at start (barrel, mud, dodging his big swings: 20-75%)', () => {
+  for (const t of ['kick the barrel at him, punch him', 'throw mud in his eyes, punch him']) {
+    const w = rate(t, 'bully', start); ok(w >= 0.2 && w <= 0.75, `${t}: ${w}`);
   }
+  const w = winRate(policy('bully', { haymaker: 'dodge' }, 'punch him'), start, foes.bully);
+  ok(w >= 0.2 && w <= 0.75, `dodge haymakers: ${w}`);
 });
 test('bully: a dodged swing leaves him exposed (next hit x2)', () => {
-  const r = resolveFight(tac('dodge, then punch him', 'bully').moves, start, foes.bully, 3);
+  const r = resolveFight(policy('bully', { haymaker: 'dodge' }, 'punch him'), start, foes.bully, 3);
   const i = r.log.findIndex((l) => l.text.includes('wide open'));
   ok(i >= 0, 'no exposed line in log');
   const hit = r.log.slice(i + 1).find((l) => l.who === 'you' && l.text.includes('damage'));
   ok(hit, 'no hit after the exposed line');
   ok(hit.text.includes('8 damage'), `exposed hit should be x2: ${hit.text}`);
+});
+
+// ---------- turns ----------
+test('turns: each turn shows a tell first, the foe varies its moves and never repeats one twice in a row', () => {
+  const f = startFight(start, foes.golem, 11);
+  ok(f.log[0].who === 'tell', 'first line is a tell');
+  const seen = [f.intent.id];
+  for (let i = 0; i < 10 && !f.result; i++) { takeTurn(f, parseMove('wait', foes.golem)); if (!f.result) seen.push(f.intent.id); }
+  ok(new Set(seen).size >= 3, `golem used ${[...new Set(seen)]}`);
+  for (let i = 1; i < seen.length; i++) ok(seen[i] !== seen[i - 1], `repeat at ${i}: ${seen}`);
+});
+test('turns: lure to the edge lasts only until the golem steps back', () => {
+  const f = startFight({ ...start, agility: 10 }, foes.golem, 4);
+  takeTurn(f, parseMove('lure it to the edge', foes.golem));
+  ok(f.st.atEdge, 'at the edge after luring');
+  takeTurn(f, parseMove('wait', foes.golem));
+  ok(!f.st.atEdge || f.result, 'stepped back after two foe moves');
+});
+test('turns: reading tells beats ignoring them (bully, dodge haymakers vs only punching)', () => {
+  const smart = winRate(policy('bully', { haymaker: 'dodge', grab: 'dodge' }, 'punch him'), start, foes.bully);
+  const dumb = rate('punch him', 'bully', start);
+  ok(smart >= dumb + 0.2, `smart ${smart} vs dumb ${dumb}`);
+});
+test('turns: jumping the golem sweep works better than dodging it', () => {
+  const g = foes.golem.moves.find((m) => m.id === 'sweep');
+  ok(g.avoid.jump > g.avoid.dodge);
 });
 
 // ---------- state: attempt cost ----------

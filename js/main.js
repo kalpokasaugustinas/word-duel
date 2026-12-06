@@ -1,11 +1,11 @@
 // puzzle gate ui: foe tabs + clues, test sliders, tactic input with live "read as", fight log, attempts.
 // all rules live in the engine (parser.js, fight.js, state.js); this file only draws and wires.
-import { config } from './config.js?v=10';
-import { foes, foeOrder } from './foes.js?v=10';
-import { parseTactic } from './parser.js?v=10';
-import { resolveFight, moveChance, playerMaxHp } from './fight.js?v=10';
-import { hashSeed } from './rng.js?v=10';
-import { load, save, newState, applyResult } from './state.js?v=10';
+import { config } from './config.js?v=11';
+import { foes, foeOrder } from './foes.js?v=11';
+import { parseTactic } from './parser.js?v=11';
+import { startFight, takeTurn, fightResult, moveChance, playerMaxHp } from './fight.js?v=11';
+import { hashSeed } from './rng.js?v=11';
+import { load, save, newState, applyResult } from './state.js?v=11';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -15,7 +15,6 @@ let state = load();
 state.history = state.history || {};
 let foeId = state.lastFoe || foeOrder[0];
 let parsed = null;
-let playing = null;   // timer of the fight log animation
 
 // ---------- foe tabs + card ----------
 function drawFoe() {
@@ -24,7 +23,7 @@ function drawFoe() {
   const tries = state.attempts[foeId] || 0;
   $('foe-card').innerHTML = `
     <div class="foe-name">${f.name}</div>
-    <div class="foe-stats">${f.hp} HP · hits for ${f.atk}${f.attackEvery > 1 ? ` every ${f.attackEvery} rounds` : ' each round'} · reward ${f.reward} coins
+    <div class="foe-stats">${f.hp} HP · reward ${f.reward} coins
       ${state.solved[foeId] ? `<span class="solved">· solved${state.firstTry[foeId] ? ' on the first try' : ''}</span>` : ''}</div>
     <div class="lab">What you know</div>
     <ul class="clues">${f.clues.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>
@@ -44,7 +43,7 @@ function drawSliders() {
 function drawReading() {
   const text = $('tactic').value;
   parsed = parseTactic(text, foes[foeId]);
-  if (!text.trim()) { $('reading').innerHTML = '<div class="muted">Type your tactic. Each move is shown here as the game reads it.</div>'; $('fight').disabled = true; $('hint').textContent = ''; return; }
+  if (!text.trim()) { $('reading').innerHTML = '<div class="muted">Type one action. It is shown here as the game reads it.</div>'; $('act').disabled = true; $('hint').textContent = ''; return; }
   const rows = parsed.moves.map((m, i) => {
     // escape the typed text first, then mark unknown words (they are plain letters, safe after escaping)
     const words = esc(m.text).replace(/[a-z']+/g, (w) => (m.unknown.includes(w) ? `<span class="unk">${w}</span>` : w));
@@ -61,33 +60,88 @@ function drawReading() {
   });
   rows.push(...parsed.problems.map((p) => `<div class="move"><div class="p">${esc(p)}</div></div>`));
   $('reading').innerHTML = rows.join('');
-  $('fight').disabled = !parsed.ok || !!playing;
-  $('hint').textContent = parsed.ok ? 'Read correctly? Then fight. Otherwise rephrase.' : 'Fix the red lines to fight.';
+  $('act').disabled = !parsed.ok || !cur;
+  $('hint').textContent = parsed.ok ? 'Read correctly? Press Enter. Otherwise rephrase.' : 'Fix the red lines first.';
 }
 
-// ---------- fight ----------
-function fight() {
-  if (!parsed || !parsed.ok || playing) return;
-  const text = $('tactic').value.trim();
-  const seed = hashSeed(`${foeId}|${state.day}|${text}`);
-  const r = resolveFight(parsed.moves, state.stats, foes[foeId], seed);
-  const day = state.day;
-  const pay = applyResult(state, foeId, r);
+// ---------- fight (turn based) ----------
+let cur = null;   // the fight in progress: { f: engine fight, n, day, turns: [records] }
+
+function startNew() {
+  if (cur) return;
   const n = (state.fightCount || 0) + 1;   // global fight counter, so feedback can say "fight 3: ..."
+  const seed = hashSeed(`${foeId}|${state.day}|${n}`);
+  const f = startFight(state.stats, foes[foeId], seed);
+  cur = { f, n, day: state.day, turns: [] };
+  $('log').innerHTML = `<div class="muted">Fight #${n} · ${esc(foes[foeId].name)} · day ${state.day}</div>`;
+  addLines(f.log);
+  $('result').hidden = true;
+  $('start-row').hidden = true;
+  $('act-box').hidden = false;
+  $('tactic').value = '';
+  drawAll();
+  // on a phone the fight card is below the clues: bring it into view
+  document.querySelector('.fight-card').scrollIntoView({ block: 'start' });
+  $('tactic').focus({ preventScroll: true });
+}
+
+// one turn: the typed line must read as exactly one ok action
+function act() {
+  if (!cur || !parsed || !parsed.ok) return;
+  const text = $('tactic').value.trim();
+  const m = parsed.moves[0];
+  const tell = cur.f.log.filter((l) => l.who === 'tell').pop().text;
+  const lines = takeTurn(cur.f, m);
+  cur.turns.push({ turn: cur.f.turn, tell, typed: text,
+    read: { action: m.action, target: m.target, things: m.things, effort: m.effort, skill: m.skill, difficulty: m.difficulty },
+    lines: lines.map((l) => `${l.who}: ${l.text}`) });
+  $('log').insertAdjacentHTML('beforeend', `<div class="turn">Turn ${cur.f.turn} · you: "${esc(text)}"</div>`);
+  addLines(lines);
+  $('tactic').value = '';
+  if (cur.f.result) endFight(); else drawAll();
+}
+
+function giveUp() {
+  if (!cur) return;
+  cur.f.result = 'lose';
+  cur.f.reasons.add('You gave up.');
+  endFight();
+}
+
+function addLines(lines) {
+  for (const l of lines) $('log').insertAdjacentHTML('beforeend', `<div class="${l.who}">${esc(l.text)}</div>`);
+  $('log').scrollTop = $('log').scrollHeight;
+}
+
+function endFight() {
+  const r = fightResult(cur.f);
+  const { n, day } = cur;
+  const pay = applyResult(state, foeId, r);
   state.fightCount = n;
-  (state.history[foeId] = state.history[foeId] || []).unshift({ n, day, text, win: r.win, stats: { ...state.stats } });
-  // full record of the fight: what was typed, how it was read, the whole log
+  const typed = cur.turns.map((t) => t.typed);
+  (state.history[foeId] = state.history[foeId] || []).unshift({ n, day, text: typed.join(' / '), turns: r.rounds, win: r.win, stats: { ...state.stats } });
+  // full record of the fight: every tell, what was typed, how it was read, what happened
   const record = {
-    type: 'fight', n, at: new Date().toISOString(), build: $('version').textContent, foe: foeId, day, text,
-    stats: { ...state.stats }, win: r.win, rounds: r.rounds, paid: pay.paid, firstTry: pay.firstTry,
-    moves: parsed.moves.map((m) => ({ text: m.text, action: m.action, target: m.target, things: m.things, effort: m.effort, skill: m.skill, difficulty: m.difficulty })),
-    log: r.log.map((l) => `${l.who}: ${l.text}`), reasons: r.reasons,
+    type: 'fight', n, at: new Date().toISOString(), build: $('version').textContent, foe: foeId, day,
+    stats: { ...state.stats }, win: r.win, turns: r.rounds, hp: r.hp, foeHp: r.foeHp, paid: pay.paid, firstTry: pay.firstTry,
+    intro: cur.f.log[0].text, log: cur.turns, reasons: r.reasons,
   };
   (state.fights = state.fights || []).push(record);
   state.lastFoe = foeId;
   save(state);
   sendLog(record);
-  playLog(r, pay, day, n);
+  cur = null;
+  $('act-box').hidden = true;
+  $('start-row').hidden = false;
+  $('start').textContent = 'Fight again';
+  const res = $('result');
+  res.hidden = false;
+  res.className = `result ${r.win ? 'win' : 'lose'}`;
+  res.innerHTML = r.win
+    ? `<b>Fight #${n}: victory on day ${day}!</b> +${pay.paid} coins${pay.firstTry ? ' (first-try bonus!)' : ''}. You rest and wake up on day ${state.day}.`
+    : `<b>Fight #${n}: defeat.</b> No pay. You wake up on day ${state.day} with nothing gained.` +
+      (r.reasons.length ? `<ul>${r.reasons.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '');
+  drawAll();
 }
 
 // send a record to the local play server (tools/playserve.py), which appends it to .local/fights.jsonl.
@@ -101,70 +155,44 @@ function sendLog(record) {
 
 // all fights as plain text (copy button), for when the game runs on github pages
 function fightsText() {
-  return (state.fights || []).map((f) => [
-    `Fight #${f.n} · ${foes[f.foe].name} · day ${f.day} · ${f.win ? 'WON' : 'LOST'} in ${f.rounds} rounds · str ${f.stats.strength} agi ${f.stats.agility} mag ${f.stats.magic} · ${f.build}`,
-    `Typed: "${f.text}"`,
-    ...f.moves.map((m, i) => `  read ${i + 1}: "${m.text}" -> ${m.action} -> ${m.target} ${m.skill} ${m.difficulty}`),
-    ...f.log.map((l) => `  ${l}`),
+  return (state.fights || []).filter((f) => Array.isArray(f.log) && f.log.every((t) => t.typed !== undefined)).map((f) => [
+    `Fight #${f.n} · ${foes[f.foe].name} · day ${f.day} · ${f.win ? 'WON' : 'LOST'} in ${f.turns} turns · str ${f.stats.strength} agi ${f.stats.agility} mag ${f.stats.magic} · ${f.build}`,
+    ...f.log.flatMap((t) => [
+      `  turn ${t.turn} · foe: ${t.tell}`,
+      `    typed "${t.typed}" -> ${t.read.action}${t.read.target ? ' -> ' + t.read.target : ''} (${t.read.skill} ${t.read.difficulty})`,
+      ...t.lines.map((l) => `    ${l}`),
+    ]),
     ...(f.reasons.length ? [`  reasons: ${f.reasons.join(' | ')}`] : []),
   ].join('\n')).join('\n\n');
 }
 
-function playLog(r, pay, day, n) {
-  $('log').innerHTML = `<div class="muted">Fight #${n} · ${esc(foes[foeId].name)}</div>`;
-  $('result').hidden = true;
-  $('skip').hidden = false;
-  $('fight').disabled = true;
-  let i = 0;
-  const step = () => {
-    if (i < r.log.length) {
-      const l = r.log[i++];
-      $('log').insertAdjacentHTML('beforeend', `<div class="${l.who}">${esc(l.text)}</div>`);
-      $('log').scrollTop = $('log').scrollHeight;
-      playing = setTimeout(step, 380);
-    } else finishLog(r, pay, day, n);
-  };
-  playing = setTimeout(step, 100);
-  $('skip').onclick = () => {
-    clearTimeout(playing);
-    for (; i < r.log.length; i++) $('log').insertAdjacentHTML('beforeend', `<div class="${r.log[i].who}">${esc(r.log[i].text)}</div>`);
-    finishLog(r, pay, day, n);
-  };
-}
-
-function finishLog(r, pay, day, n) {
-  playing = null;
-  $('skip').hidden = true;
-  const res = $('result');
-  res.hidden = false;
-  res.className = `result ${r.win ? 'win' : 'lose'}`;
-  res.innerHTML = r.win
-    ? `<b>Fight #${n}: victory on day ${day}!</b> +${pay.paid} coins${pay.firstTry ? ' (first-try bonus!)' : ''}. You rest and wake up on day ${state.day}.`
-    : `<b>Fight #${n}: defeat.</b> No pay. You wake up on day ${state.day} with nothing gained.` +
-      (r.reasons.length ? `<ul>${r.reasons.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '');
-  drawAll();
+function drawStatus() {
+  if (!cur) { $('status').textContent = ''; return; }
+  const f = cur.f;
+  $('status').textContent = `Turn ${f.turn + 1}/${config.maxTurns} · you ${Math.max(0, f.hp)}/${f.maxHp} HP · ${foes[foeId].name} ${Math.max(0, f.foeHp)}/${foes[foeId].hp} HP${f.held ? ' · you are held' : ''}`;
 }
 
 function drawHistory() {
   const h = state.history[foeId] || [];
   $('history').innerHTML = h.length
-    ? h.map((x) => `<div class="h">${x.n ? `#${x.n} · ` : ''}<span class="${x.win ? 'w' : 'l'}">${x.win ? 'Won' : 'Lost'}</span> · day ${x.day} · "${esc(x.text)}" <span class="muted">(str ${x.stats.strength}, agi ${x.stats.agility}, mag ${x.stats.magic})</span></div>`).join('')
+    ? h.map((x) => `<div class="h">${x.n ? `#${x.n} · ` : ''}<span class="${x.win ? 'w' : 'l'}">${x.win ? 'Won' : 'Lost'}</span> · day ${x.day}${x.turns ? ` · ${x.turns} turns` : ''} · "${esc(x.text)}" <span class="muted">(str ${x.stats.strength}, agi ${x.stats.agility}, mag ${x.stats.magic})</span></div>`).join('')
     : '<div class="muted">None yet.</div>';
 }
 
 function drawTop() { $('day').textContent = `Day ${state.day}`; $('money').textContent = `${state.money} coins`; }
-function drawAll() { drawTop(); drawFoe(); drawSliders(); drawHistory(); drawReading(); }
+function drawAll() { drawTop(); drawFoe(); drawSliders(); drawHistory(); drawReading(); drawStatus(); }
 
 // ---------- wiring ----------
 $('foe-tabs').addEventListener('click', (e) => {
   const id = e.target.closest('[data-foe]')?.dataset.foe;
-  if (!id || playing) return;
+  if (!id || cur) return;
   foeId = id; state.lastFoe = id; save(state);
-  $('log').innerHTML = '<div class="muted">The fight log appears here.</div>'; $('result').hidden = true;
+  $('log').innerHTML = '<div class="muted">Start the fight when ready.</div>'; $('result').hidden = true; $('start').textContent = 'Start fight';
   drawAll();
 });
 $('sliders').addEventListener('input', (e) => {
   const k = e.target.dataset.stat; if (!k) return;
+  if (cur) { drawSliders(); return; }   // stats are fixed during a fight
   state.stats[k] = +e.target.value; save(state);
   drawSliders(); drawReading();
 });
@@ -175,13 +203,15 @@ $('tactic').addEventListener('keydown', (e) => {
     sendLog({ type: 'blocked', at: new Date().toISOString(), build: $('version').textContent, foe: foeId, text: $('tactic').value.trim(),
       problems: parsed.problems.concat(...parsed.moves.map((m) => m.problems)) });
   }
-  fight();
+  act();
 });
 $('copy').addEventListener('click', () => {
   navigator.clipboard.writeText(fightsText()).then(() => { $('copy').textContent = 'Copied'; setTimeout(() => { $('copy').textContent = 'Copy all fights'; }, 1500); }).catch(() => {});
 });
-$('fight').addEventListener('click', fight);
-$('reset').addEventListener('click', () => { if (playing) return; state = newState(); state.history = {}; state.fights = []; save(state); $('tactic').value = ''; $('log').innerHTML = ''; $('result').hidden = true; drawAll(); });
+$('act').addEventListener('click', act);
+$('start').addEventListener('click', startNew);
+$('giveup').addEventListener('click', giveUp);
+$('reset').addEventListener('click', () => { if (cur) return; state = newState(); state.history = {}; state.fights = []; save(state); $('tactic').value = ''; $('log').innerHTML = ''; $('result').hidden = true; drawAll(); });
 
 drawAll();
 
@@ -189,7 +219,8 @@ drawAll();
 window.__wordduel = {
   get state() { return state; },
   setTactic(t) { $('tactic').value = t; drawReading(); return parsed; },
-  fight, foes, fightsText,
+  start: startNew, act, giveUp, foes, fightsText,
+  get fight() { return cur && cur.f; },
   setStats(s) { Object.assign(state.stats, s); drawSliders(); drawReading(); },
   selectFoe(id) { foeId = id; drawAll(); },
 };

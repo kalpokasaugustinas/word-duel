@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Word duel · Puzzle gate</title>
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=11">
 </head>
 <body>
   <!-- puzzle gate greybox: pick a foe, read the clues, type a tactic, confirm how it was read, watch the fight -->
@@ -12,7 +12,7 @@
     <b>Word duel</b><span class="sub">Puzzle gate (test build)</span>
     <span class="grow"></span>
     <span id="day">Day 1</span><span id="money">0 coins</span>
-    <span id="version">build 10 · 2026-12-06 09:19</span>
+    <span id="version">build 11 · 2026-12-06 09:29</span>
   </header>
 
   <main class="cols">
@@ -26,16 +26,16 @@
     </section>
 
     <section class="col right">
-      <div class="card">
-        <div class="lab">Your tactic <small>(1-3 moves, repeated each round; max 100 characters)</small></div>
-        <input id="tactic" maxlength="100" autocomplete="off" spellcheck="false" placeholder='e.g. "dodge, then throw a rock at his head"'>
-        <div id="reading" class="reading"></div>
-        <div class="row"><button id="fight" disabled>Confirm and fight</button><span id="hint" class="muted"></span></div>
-      </div>
-      <div class="card log-card">
-        <div class="row"><div class="lab grow">Fight</div><button id="skip" class="small" hidden>Skip</button></div>
-        <div id="log" class="log"><div class="muted">The fight log appears here.</div></div>
+      <div class="card fight-card">
+        <div class="row"><div class="lab grow">Fight</div><span id="status" class="muted"></span></div>
+        <div id="log" class="log"><div class="muted">Read the clues, then start the fight. Each turn the foe shows what it is about to do; you type one action.</div></div>
+        <div id="act-box" hidden>
+          <input id="tactic" maxlength="100" autocomplete="off" spellcheck="false" placeholder='What do you do? e.g. "dodge" or "throw a rock at his head"'>
+          <div id="reading" class="reading"></div>
+          <div class="row"><button id="act" disabled>Do it</button><span id="hint" class="muted grow"></span><button id="giveup" class="small">Give up</button></div>
+        </div>
         <div id="result" class="result" hidden></div>
+        <div class="row" id="start-row"><button id="start">Start fight</button></div>
       </div>
       <div class="card">
         <div class="lab">Attempts on this foe</div>
@@ -45,6 +45,6 @@
   </main>
 
   <footer class="foot muted">A loss pays nothing and costs the rest of the day. <button id="copy" class="small">Copy all fights</button> <button id="reset" class="small">Reset save</button></footer>
-  <script type="module" src="js/main.js?v=10"></script>
+  <script type="module" src="js/main.js?v=11"></script>
 </body>
 </html>

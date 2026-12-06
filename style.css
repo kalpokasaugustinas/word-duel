@@ -49,6 +49,10 @@ small { color: #8b958f; font-weight: 400; }
 .log { max-height: 360px; overflow-y: auto; font-size: 14px; }
 .log .you { color: #e6e2d4; }
 .log .foe { color: #c99a8d; padding-left: 14px; }
+.log .tell { color: #d8c27a; font-style: italic; margin-top: 4px; }
+.log .tell::before { content: '▶  '; font-style: normal; font-size: 11px; }
+.log .turn { color: #6f7872; font-size: 12px; margin-top: 8px; border-top: 1px solid #2b322e; padding-top: 4px; }
+#act-box { margin-top: 10px; }
 .result { margin-top: 10px; padding: 10px 12px; border-radius: 6px; }
 .result.win { background: #233a2a; border: 1px solid #4f8a5f; }
 .result.lose { background: #3a2626; border: 1px solid #8a4f4f; }
@@ -60,3 +64,6 @@ small { color: #8b958f; font-weight: 400; }
 .foot { text-align: center; padding: 8px 0 18px; font-size: 13px; }
 
 @media (max-width: 760px) { .cols { grid-template-columns: 1fr; padding: 10px; } .bar .sub { display: none; } }
+
+/* hidden always wins over display rules like .row { display: flex } */
+[hidden] { display: none !important; }

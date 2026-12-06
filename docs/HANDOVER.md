@@ -3,9 +3,9 @@ Read before changing code. Update in the same commit as the change.
 
 ## Systems (what each part does, file -> one line; README has the full code map)
 - `js/lexicon.js` -> word lists: actions (skill, difficulty, tags), things (elements have a difficulty), body targets, effort words, filler words.
-- `js/parser.js` -> mock parser: splits a tactic into 1-3 moves, maps words via the lexicon and the foe's own target words, flags problems.
-- `js/foes.js` -> foe data: clues, arena objects, target words, resistances (+ resist lines), combos = puzzle solutions.
-- `js/fight.js` -> seeded fight engine: moves repeat each round; combos first, then generic action effects; foe attacks.
+- `js/parser.js` -> mock parser: reads one action per turn (more than one = problem), maps words via the lexicon and the foe's own target words, flags problems.
+- `js/foes.js` -> foe data: clues, arena objects, target words, resistances (+ resist lines), combos = puzzle solutions, moves = the foe's varied actions (tells, hit/miss texts, avoid chances).
+- `js/fight.js` -> seeded turn engine: `startFight` -> `takeTurn(f, move)` per typed action -> `fightResult`. Player action (combos first, then generic effects), then the foe's telegraphed move, then the next tell. `resolveFight(script|policy)` runs whole fights for tests and sims.
 - `js/state.js` -> save (localStorage) and attempt cost: every fight ends the day, only a win pays.
 - `js/main.js` -> greybox UI: foe tabs, clues, test sliders, live reading, fight log, attempts.
 
@@ -17,7 +17,8 @@ Read before changing code. Update in the same commit as the change.
 - Skill below a move's difficulty = it fizzles (power routes need training). Every foe also has a solution at starting stats.
 - Loss feedback only repeats what the clues already hint at (resistText exists only for clue-hinted tags). No free weakness table.
 - A loss pays nothing and costs the day (user decision 2026-12-05).
-- A used one-time arena object (chandelier, barrel) turns the move into a normal attack on the foe, so a looping tactic doesn't waste rounds.
+- A used one-time arena object (chandelier, barrel) turns the move into a normal attack on the foe.
+- Turn based, one typed action per turn, foe shows a tell first (user feedback 2026-12-06, fight #1: a repeating tactic made one word "push" play the whole fight and the foe looked robotic). Typing per turn is fine for the local LLM on GPU (~1 s); CPU-only PCs (3-6 s per line) will feel slow.
 - Greybox look on purpose for the puzzle gate; the final look is a town hub in fogtide style (mockup first).
 - No live tuning panel in the gate build: the stat sliders cover what needs testing. Add `?tune=1` when the training gate lands.
 

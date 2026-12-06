@@ -1,4 +1,5 @@
 # fight sims: win rate of typed tactics vs a foe at given stats, plus one sample fight log.
+# a tactic is a script of single actions, one per turn, repeating: "cut the rope, punch him"
 # usage: python tools/sim.py bully "cut the rope, then punch him" [--stats 1,1,1] [--log]
 import functools
 import http.server
@@ -33,15 +34,15 @@ def main():
     threading.Thread(target=srv.serve_forever, daemon=True).start()
 
     js = """async ([foe, tactics, stats, showLog]) => {
-      const { parseTactic } = await import('/js/parser.js');
+      const { parseMove, splitMoves } = await import('/js/parser.js');
       const { resolveFight, winRate } = await import('/js/fight.js');
       const { foes } = await import('/js/foes.js');
       const st = { strength: stats[0], agility: stats[1], magic: stats[2] };
       return tactics.map((t) => {
-        const p = parseTactic(t, foes[foe]);
-        const out = { tactic: t, ok: p.ok, problems: p.problems.concat(...p.moves.map((m) => m.problems)),
-          moves: p.moves.map((m) => `${m.action}->${m.target} ${m.skill} ${m.difficulty}`), win: winRate(p.moves, st, foes[foe], 500) };
-        if (showLog) { const r = resolveFight(p.moves, st, foes[foe], 42); out.log = r.log.map((l) => `${l.who}: ${l.text}`); out.reasons = r.reasons; }
+        const moves = splitMoves(t).map((x) => parseMove(x, foes[foe]));
+        const out = { tactic: t, ok: moves.every((m) => m.ok), problems: [].concat(...moves.map((m) => m.problems)),
+          moves: moves.map((m) => `${m.action}->${m.target} ${m.skill} ${m.difficulty}`), win: winRate(moves, st, foes[foe], 500) };
+        if (showLog) { const r = resolveFight(moves, st, foes[foe], 42); out.log = r.log.map((l) => `${l.turn} ${l.who}: ${l.text}`); out.reasons = r.reasons; }
         return out;
       });
     }"""

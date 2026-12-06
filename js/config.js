@@ -14,15 +14,15 @@ export const config = {
   chanceMax: 0.95,
   dmgBase: 3,            // damage on success = (dmgBase + skill + effort) * foe multiplier
   effortDifficulty: 1,   // each effort step (+1 "huge", -1 "gently") changes difficulty by this
-  maxRounds: 12,         // the tactic repeats until someone falls or rounds run out (= you collapse)
-  maxMoves: 3,
+  maxTurns: 15,          // one typed action per turn; after this many turns you collapse (= loss)
+  maxMoves: 1,           // actions per typed line (one action per turn)
+  heldPenalty: 0.5,      // while held (bully grab) your action's chance is multiplied by this; dodge/jump fail
 
   // statuses
-  downBonus: 2,          // a downed foe takes x2 from the next hit and skips its attack
-  dodgeMiss: 0.7,        // chance the foe misses while you are dodging
-  dodgeMissSlow: 0.9,    // vs slow foes; a dodged swing also leaves a slow foe exposed (next hit x2)
-  blockCut: 0.5,         // block halves the next hit
-  blindRounds: 2,
+  downBonus: 2,          // a downed foe takes x2 from the next hit and skips its move
+  // dodge / jump miss chances are per foe move (foes.js: avoid), so reading the tell matters
+  blockCut: 0.5,         // block halves the hit (not vs unblockable moves)
+  blindTurns: 2,
   blindMiss: 0.6,
 
   // economy (the puzzle gate only shows it)
