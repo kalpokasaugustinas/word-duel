@@ -2,9 +2,12 @@
 // each turn: the foe shows a tell (what it is about to do), the player types one action,
 // the player's action resolves, then the foe's telegraphed move, then the foe picks its next move.
 // rules decide everything: skill vs difficulty, foe combos (puzzle solutions), resistances, statuses.
-import { config } from './config.js?v=14';
-import { makeRng } from './rng.js?v=14';
-import { actions, things } from './lexicon.js?v=14';
+import { config } from './config.js?v=15';
+import { makeRng } from './rng.js?v=15';
+import { actions, things } from './lexicon.js?v=15';
+
+// the player's attack as a noun, for the narrator's facts ("your blow lands")
+const attackWord = { hit: 'blow', cast: 'spell', ignite: 'fire', freeze: 'frost', zap: 'lightning', push: 'shove' };
 
 const damaging = new Set(['hit', 'kick', 'throw', 'cut', 'stab', 'cast', 'ignite', 'freeze', 'zap', 'push', 'pull', 'grab']);
 
@@ -71,10 +74,13 @@ export function takeTurn(f, move) {
   if (f.result) return [];
   f.turn += 1;
   const lines = [];
-  const say = (who, text) => { const l = { turn: f.turn, who, text }; lines.push(l); f.log.push(l); };
+  // text = the rules line shown in the log; fact = the same outcome phrased for the narrator (no numbers)
+  const say = (who, text, fact) => { const l = { turn: f.turn, who, text }; if (fact) l.fact = fact; lines.push(l); f.log.push(l); return l; };
   const { foe, st, stats } = f;
   const name = move.action;
+  const the = foe.the || 'the foe', The = cap(the), he = foe.he || 'it', him = foe.him || 'it';
   let react = null;   // 'dodge' | 'jump' | 'block' when the player's defence worked
+  let reactLine = null;   // the player's defence line: its fact is set once the foe's move is known
 
   // ---------- player action ----------
   let combo = foe.combos.find((c) => comboMatches(c, move, st));
@@ -92,13 +98,16 @@ export function takeTurn(f, move) {
   if (combo && combo.min && stats[combo.min.skill] < combo.min.level) {
     // a power route the character is not strong enough for yet
     const t = combo.failText.replace('{have}', stats[combo.min.skill]).replace('{need}', combo.min.level);
-    say('you', t);
+    say('you', t, t.replace(/\s*\([^)]*\)/g, ''));
     f.reasons.add(t);
   } else if (moveChance(move, stats) === 0) {
-    say('you', `Your ${name} fizzles: ${move.skill} ${stats[move.skill]}, needs ${move.difficulty}.`);
+    say('you', `Your ${name} fizzles: ${move.skill} ${stats[move.skill]}, needs ${move.difficulty}.`,
+      `You try it, but your ${move.skill} is far too weak: it fizzles and nothing happens.`);
     f.reasons.add(`${cap(name)} needs ${move.skill} ${move.difficulty} (you have ${stats[move.skill]}). Train it, or find another way.`);
   } else if (f.rng() >= chance) {
-    say('you', f.held ? `He holds you too tight: your ${name} goes nowhere.` : `You try to ${name}, but it goes wrong.`);
+    const tried = (move.text || name).replace(/^(i|you)\s+/i, '');
+    say('you', f.held ? `He holds you too tight: your ${name} goes nowhere.` : `You try to ${name}, but it goes wrong.`,
+      f.held ? `You try to ${tried}, but ${he} holds you too tight and it fails.` : `You try to ${tried}, but it fails.`);
   } else if (combo) {
     // a puzzle solution step
     say('you', combo.text);
@@ -110,9 +119,9 @@ export function takeTurn(f, move) {
   } else {
     // generic effect of the action
     const skill = stats[move.skill] || 0;
-    if (move.action === 'dodge') { react = 'dodge'; say('you', 'You stay light on your feet, ready to dodge.'); }
-    else if (move.action === 'jump') { react = 'jump'; say('you', 'You crouch, ready to jump.'); }
-    else if (move.action === 'block') { react = 'block'; say('you', 'You raise your guard.'); }
+    if (move.action === 'dodge') { react = 'dodge'; reactLine = say('you', 'You stay light on your feet, ready to dodge.'); }
+    else if (move.action === 'jump') { react = 'jump'; reactLine = say('you', 'You crouch, ready to jump.'); }
+    else if (move.action === 'block') { react = 'block'; reactLine = say('you', 'You raise your guard.'); }
     else if (move.action === 'wait') say('you', 'You wait and watch.');
     else if (move.action === 'lure' || move.action === 'move') say('you', 'You move around, but nothing comes of it.');
     else if (move.action === 'pour' || move.action === 'soak') say('you', 'You splash water on it. It drips off.');
@@ -120,14 +129,19 @@ export function takeTurn(f, move) {
       if (foe.noTrip) { say('you', foe.noTrip); f.reasons.add(foe.noTrip); }
       else { st.down = true; st.exposed = true; say('you', 'You sweep his legs. He crashes to the floor!'); }
     } else if (move.action === 'throw' && move.things.includes('mud') && move.target === 'eyes') {
-      st.blind = config.blindTurns; say('you', 'Mud in the eyes! It can barely see.');
+      st.blind = config.blindTurns; say('you', 'Mud in the eyes! It can barely see.', `You throw mud in ${the}'s eyes: it works, ${he} can barely see.`);
     } else if (damaging.has(move.action)) {
       const { mult, lines: rl } = resistOf(foe, move);
       let dmg = (config.dmgBase + skill + move.effort) * mult;
+      const open = !!st.exposed;
       if (st.exposed) { dmg *= config.downBonus; st.exposed = false; }
       dmg = Math.max(0, Math.round(dmg));
       f.foeHp -= dmg;
-      say('you', `Your ${name} lands: ${dmg} damage.${rl.length ? ' ' + rl.join(' ') : ''}`);
+      // how hard it landed, in words (the narrator never sees numbers)
+      const how = open ? ` hard while ${he} is wide open` : dmg >= 8 ? ' hard' : dmg <= 2 ? `, but barely hurts ${him}` : '';
+      const cold = move.tags.includes('cold') ? ` and freezes ${him} stiff` : '';
+      say('you', `Your ${name} lands: ${dmg} damage.${rl.length ? ' ' + rl.join(' ') : ''}`,
+        `Your ${attackWord[name] || name} lands${how}${cold}.${rl.length ? ' ' + rl.join(' ') : ''}`);
       for (const l of rl) f.reasons.add(l);
       if (move.tags.includes('cold')) st.frozen = true;
     } else {
@@ -135,19 +149,28 @@ export function takeTurn(f, move) {
     }
   }
   f.held = false;
-  if (f.foeHp <= 0) { f.result = 'win'; return lines; }
+  if (f.foeHp <= 0) {
+    f.result = 'win';
+    const last = lines[lines.length - 1];
+    // a combo kill already tells how it falls; a plain blow needs it said
+    last.fact = (last.fact || last.text) + (combo && combo.kill ? '' : ` ${The} drops, beaten.`) + ' You win the fight.';
+    return lines;
+  }
 
   // ---------- foe move (the one it telegraphed) ----------
   const m = f.intent;
-  if (st.down) { say('foe', `${foe.name} is down: ${m.cancel || 'its move never comes'}.`); st.down = false; }
-  else if (st.frozen) { say('foe', `${foe.name} is frozen stiff: ${m.cancel || 'its move never comes'}.`); st.frozen = false; }
+  let reactFact = null;   // how the player's defence went
+  let foeLine = null;
+  if (st.down) { foeLine = say('foe', `${foe.name} is down: ${m.cancel || 'its move never comes'}.`, `${The} is down, so ${m.cancel || 'nothing comes'}.`); st.down = false; }
+  else if (st.frozen) { foeLine = say('foe', `${foe.name} is frozen stiff: ${m.cancel || 'its move never comes'}.`, `${The} is frozen stiff, so ${m.cancel || 'nothing comes'}.`); st.frozen = false; }
   else if (m.dmg) {
     // an attack: dodge / jump give a miss chance per move, block cuts damage, blindness adds misses
     const avoid = react === 'dodge' || react === 'jump' ? (m.avoid[react] || 0) : 0;
     const miss = st.blind ? Math.max(avoid, config.blindMiss) : avoid;
     const roll = f.rng();
     if (roll < miss) {
-      say('foe', pick(f, m.misses));
+      foeLine = say('foe', pick(f, m.misses));
+      reactFact = { dodge: 'You throw yourself aside just in time.', jump: 'You leap clear just in time.', block: 'You raise your guard.' }[react];
       // only a real dodge / jump leaves the foe exposed or stuck, not a blind swing
       if (roll >= avoid) { /* missed because blind: no stagger */ }
       else if (m.onMiss === 'exposed') st.exposed = true;
@@ -156,16 +179,24 @@ export function takeTurn(f, move) {
       const cut = react === 'block' && !m.unblockable ? config.blockCut : 1;
       const dmg = Math.round(m.dmg * cut);
       f.hp -= dmg;
-      say('foe', `${pick(f, m.hits)} -${dmg} HP${cut < 1 ? ' (blocked half)' : ''}, ${Math.max(0, f.hp)} left.`);
+      const hit = pick(f, m.hits);
+      foeLine = say('foe', `${hit} -${dmg} HP${cut < 1 ? ' (blocked half)' : ''}, ${Math.max(0, f.hp)} left.`,
+        `${hit} (${dmg >= 6 ? 'you are badly hurt' : 'you are hurt'}${cut < 1 ? ', your guard takes some of it' : ''})${m.holds ? ' You are held fast.' : ''}`);
       if (m.holds) f.held = true;
+      reactFact = { dodge: 'You try to dodge, but you are too slow.', jump: 'You jump, but too late.',
+        block: cut < 1 ? 'You raise your arms and take the blow on them.' : 'You raise your guard, but it cannot stop this.' }[react];
     }
     if (m.uses) f.used.add(m.uses);
   } else {
     // no attack: rest, heal, taunt
     if (m.heal) f.foeHp = Math.min(foe.hp, f.foeHp + m.heal);
-    say('foe', pick(f, m.done) + (m.heal ? ` (+${m.heal} HP)` : ''));
+    const done = pick(f, m.done);
+    foeLine = say('foe', done + (m.heal ? ` (+${m.heal} HP)` : ''), done + (m.heal ? ` (${he} heals a little)` : ''));
     if (m.uses) f.used.add(m.uses);
   }
+  // a defence with no attack to meet
+  if (!reactFact) reactFact = { dodge: 'You dodge aside, but no attack comes.', jump: 'You jump, but no attack comes.', block: 'You raise your guard, but no attack comes.' }[react];
+  if (reactLine && reactFact) reactLine.fact = reactFact;
   if (st.blind) st.blind -= 1;
   // timed statuses run out (e.g. the golem steps back from the edge)
   for (const c of foe.combos) {
@@ -174,10 +205,15 @@ export function takeTurn(f, move) {
       if (!st[c.set]) { delete st[c.set]; if (c.endText) say('foe', c.endText); }
     }
   }
-  if (f.hp <= 0) { f.result = 'lose'; return lines; }
+  if (f.hp <= 0) {
+    f.result = 'lose';
+    if (foeLine) foeLine.fact = (foeLine.fact || foeLine.text) + ' You are knocked out. You lose the fight.';
+    return lines;
+  }
   if (f.turn >= config.maxTurns) {
     f.result = 'lose';
     f.reasons.add(`You run out of strength after ${config.maxTurns} turns.`);
+    say('end', `You run out of strength after ${config.maxTurns} turns.`, 'You are worn out and cannot fight on. You lose the fight.');
     return lines;
   }
 

@@ -1,11 +1,12 @@
 // headless tests for the engine (parser, word lists, fight rules, puzzle routes).
 // run with: python tools/run_tests.py  (loads tests/index.html in chrome and reads window.__results)
-import { parseTactic, parseMove, splitMoves } from '../js/parser.js?v=14';
-import { resolveFight, winRate, startFight, takeTurn } from '../js/fight.js?v=14';
-import { foes } from '../js/foes.js?v=14';
-import { actionByWord } from '../js/lexicon.js?v=14';
-import { config } from '../js/config.js?v=14';
-import { newState, applyResult } from '../js/state.js?v=14';
+import { parseTactic, parseMove, splitMoves } from '../js/parser.js?v=15';
+import { resolveFight, winRate, startFight, takeTurn } from '../js/fight.js?v=15';
+import { foes } from '../js/foes.js?v=15';
+import { actionByWord } from '../js/lexicon.js?v=15';
+import { config } from '../js/config.js?v=15';
+import { newState, applyResult } from '../js/state.js?v=15';
+import { buildFacts, checkNarration, tidy } from '../js/narrate.js?v=15';
 
 const start = { ...config.startStats };
 const tests = [];
@@ -178,6 +179,54 @@ test('review fixes: a blind foe missing does not stagger (only a real dodge does
     for (let i = 0; i < 6 && !f.result; i++) { takeTurn(f, parseMove('wait', foes.bully)); if (f.st.down) staggers++; }
   }
   eq(staggers, 0, 'waiting while he is blind never stuns him');
+});
+
+// ---------- narration facts and checks ----------
+test('narration facts: no numbers or hp in any fact, over many fights and both foes', () => {
+  for (const id of ['golem', 'bully']) {
+    for (let seed = 1; seed < 60; seed++) {
+      const moves = script('punch it, dodge, jump, block, throw mud in his eyes, cut the rope, cast a fireball, wait, lure it to the edge, push it', id);
+      const f = startFight(start, foes[id], seed);
+      while (!f.result) {
+        const lines = takeTurn(f, moves[f.turn % moves.length]);
+        const facts = buildFacts(foes[id], lines);
+        ok(!/\d|\bhp\b|damage/i.test(facts.replace(/^\d\. /gm, '')), `${id} seed ${seed} turn ${f.turn}: ${facts}`);   // line numbers are the only digits allowed
+        ok(facts.startsWith('1. '), `numbered: ${facts}`);
+      }
+    }
+  }
+});
+test('narration facts: a dodge says if it worked, the end of the fight is in the facts', () => {
+  let worked = 0, failed = 0;
+  for (let seed = 1; seed < 200; seed++) {
+    const f = startFight(start, foes.bully, seed);
+    if (f.intent.id !== 'haymaker') continue;
+    const facts = buildFacts(foes.bully, takeTurn(f, parseMove('dodge', foes.bully)));
+    if (facts.includes('just in time')) worked++;
+    if (facts.includes('too slow')) failed++;
+  }
+  ok(worked > 0 && failed > 0, `worked ${worked}, failed ${failed}`);
+  const w = startFight(start, foes.bully, 3);
+  w.foeHp = 1;
+  ok(buildFacts(foes.bully, takeTurn(w, parseMove('punch him', foes.bully))).includes('You win the fight'), 'win is a fact');
+  const l = startFight(start, foes.bully, 5);
+  l.hp = 1;
+  let lines = [];
+  while (!l.result) lines = takeTurn(l, parseMove('wait', foes.bully));
+  ok(l.result !== 'lose' || buildFacts(foes.bully, lines).includes('You lose the fight'), 'loss is a fact');
+});
+test('narration check: drops made-up kills, losses, numbers and copied fact text; keeps a good line', () => {
+  const mid = { win: false, lose: false };
+  eq(checkNarration('You shove the golem with all your might, but it barely shifts. Its stomp throws you to the dirt.', mid), '');
+  ok(checkNarration('You punch him and he falls dead.', mid).startsWith('made-up win'));
+  ok(checkNarration('The golem crushes you and you are knocked out.', mid).startsWith('made-up loss'));
+  eq(checkNarration('The golem topples over the edge into the pit, and you stand victorious.', { win: true, lose: false }), '');
+  ok(checkNarration('You hit for 7 points of pain.', mid).startsWith('game words'));
+  ok(checkNarration("The golem's move: it stomps.", mid).startsWith('game words'));
+  ok(checkNarration('You punch him (some damage).', mid).startsWith('game words'));
+  eq(checkNarration('You punch', mid, false), '', 'partial text is not too short yet');
+  eq(checkNarration('', mid), 'empty');
+  eq(tidy('You punch him.\nHe staggers back!  He swings again.', 2), 'You punch him. He staggers back!', 'one sentence per fact line');
 });
 
 // ---------- state: attempt cost ----------

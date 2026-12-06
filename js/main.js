@@ -1,11 +1,12 @@
 // puzzle gate ui: foe tabs + clues, test sliders, tactic input with live "read as", fight log, attempts.
 // all rules live in the engine (parser.js, fight.js, state.js); this file only draws and wires.
-import { config } from './config.js?v=14';
-import { foes, foeOrder } from './foes.js?v=14';
-import { parseTactic } from './parser.js?v=14';
-import { startFight, takeTurn, fightResult, moveChance, playerMaxHp } from './fight.js?v=14';
-import { hashSeed } from './rng.js?v=14';
-import { load, save, newState, applyResult } from './state.js?v=14';
+import { config } from './config.js?v=15';
+import { foes, foeOrder } from './foes.js?v=15';
+import { parseTactic } from './parser.js?v=15';
+import { startFight, takeTurn, fightResult, moveChance, playerMaxHp } from './fight.js?v=15';
+import { hashSeed } from './rng.js?v=15';
+import { load, save, newState, applyResult } from './state.js?v=15';
+import { narrator, initNarrator, narrate } from './narrate.js?v=15';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -68,7 +69,7 @@ function drawReading() {
   });
   rows.push(...parsed.problems.map((p) => `<div class="move"><div class="p">${esc(p)}</div></div>`));
   $('reading').innerHTML = rows.join('');
-  $('act').disabled = !parsed.ok || !cur;
+  $('act').disabled = !parsed.ok || !cur || narrating;
   $('hint').textContent = parsed.ok ? 'Read correctly? Press Enter. Otherwise rephrase.' : 'Fix the red lines first.';
 }
 
@@ -98,19 +99,55 @@ function startNew() {
 }
 
 // one turn: the typed line must read as exactly one ok action
-function act() {
-  if (!cur || !parsed || !parsed.ok) return;
+let narrating = false;   // a narration is streaming: the next turn waits for it
+async function act() {
+  if (!cur || !parsed || !parsed.ok || narrating) return;
   const text = $('tactic').value.trim();
   const m = parsed.moves[0];
   const tell = cur.f.log.filter((l) => l.who === 'tell').pop().text;
   const lines = takeTurn(cur.f, m);
-  cur.turns.push({ turn: cur.f.turn, tell, typed: text,
+  const rec = { turn: cur.f.turn, tell, typed: text,
     read: { action: m.action, target: m.target, things: m.things, effort: m.effort, skill: m.skill, difficulty: m.difficulty },
-    lines: lines.map((l) => `${l.who}: ${l.text}`) });
+    lines: lines.map((l) => `${l.who}: ${l.text}`) };
+  cur.turns.push(rec);
   $('log').insertAdjacentHTML('beforeend', `<div class="turn">Turn ${cur.f.turn} · you: "${esc(text)}"</div>`);
-  addLines(lines);
   $('tactic').value = '';
+  if (narrator.status === 'on') await narrateTurn(rec, text, lines);
+  else addLines(lines);
   if (cur.f.result) endFight(); else drawAll();
+}
+
+// the game master tells the turn; the rules lines stay below it, small. a dropped narration
+// (failed check, no model, too slow) leaves the plain rules lines, as without a model.
+async function narrateTurn(rec, typed, lines) {
+  const f = cur.f;
+  const gm = document.createElement('div');
+  gm.className = 'gm thinking';
+  gm.textContent = 'The game master is telling what happens…';
+  $('log').appendChild(gm);
+  const body = lines.filter((l) => l.who !== 'tell');
+  const rules = body.map((l) => { const d = document.createElement('div'); d.className = `${l.who} rules`; d.textContent = l.text; $('log').appendChild(d); return d; });
+  addLines(lines.filter((l) => l.who === 'tell'));
+  narrating = true; drawReading();
+  const r = await narrate({ foe: foes[foeId], typed, lines, outcome: { win: f.result === 'win', lose: f.result === 'lose' },
+    onText: (t) => { gm.classList.remove('thinking'); gm.textContent = t; $('log').scrollTop = $('log').scrollHeight; } });
+  narrating = false;
+  rec.gm = r.why ? null : r.text; rec.gmMs = r.ms;
+  if (r.why) {
+    // dropped: back to the plain rules lines
+    rec.gmDropped = r.why; rec.gmText = r.text;
+    gm.remove();
+    for (const d of rules) d.classList.remove('rules');
+    if (r.why.startsWith('no model')) { narrator.status = 'off'; drawNarrator(); }
+  } else gm.textContent = r.text;
+  $('log').scrollTop = $('log').scrollHeight;
+}
+
+function drawNarrator() {
+  const t = { on: 'Narrator: on', loading: 'Narrator: loading…', off: 'Narrator: off' }[narrator.status];
+  $('narrator').textContent = t;
+  $('narrator').className = `nar ${narrator.status}`;
+  $('narrator').title = narrator.status === 'off' ? 'No local model: plain rules text. Run python tools/playserve.py to play with the game master.' : '';
 }
 
 function giveUp() {
@@ -178,6 +215,8 @@ function fightsText() {
       `  turn ${t.turn} · foe: ${t.tell}`,
       `    typed "${t.typed}" -> ${t.read.action}${t.read.target ? ' -> ' + t.read.target : ''} (${t.read.skill} ${t.read.difficulty})`,
       ...t.lines.map((l) => `    ${l}`),
+      ...(t.gm ? [`    gm (${t.gmMs} ms): ${t.gm}`] : []),
+      ...(t.gmDropped ? [`    gm dropped (${t.gmDropped}): ${t.gmText || ''}`] : []),
     ]),
     ...(f.reasons.length ? [`  reasons: ${f.reasons.join(' | ')}`] : []),
   ].join('\n')).join('\n\n');
@@ -231,12 +270,15 @@ $('giveup').addEventListener('click', giveUp);
 $('reset').addEventListener('click', () => { if (cur) return; state = newState(); state.history = {}; state.fights = []; save(state); $('tactic').value = ''; $('log').innerHTML = ''; $('result').hidden = true; drawAll(); });
 
 drawAll();
+drawNarrator();
+initNarrator(drawNarrator);
 
 // test hook
 window.__wordduel = {
   get state() { return state; },
   setTactic(t) { $('tactic').value = t; drawReading(); return parsed; },
-  start: startNew, act, giveUp, foes, fightsText,
+  start: startNew, act, giveUp, foes, fightsText, narrator,
+  get narrating() { return narrating; },
   get fight() { return cur && cur.f; },
   setStats(s) { Object.assign(state.stats, s); drawSliders(); drawReading(); },
   selectFoe(id) { if (cur) return; foeId = id; drawAll(); },

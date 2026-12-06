@@ -6,6 +6,9 @@ const foeList = [
   {
     id: 'golem',
     name: 'Stone golem',
+    the: 'the golem', he: 'it', him: 'it',
+    // what the narrator knows about the foe and the arena
+    gm: 'Stone golem: a slow, heavy golem of cracked granite with moss growing in the cracks. Arena: a deep pit behind it, a bucket of water, loose rocks.',
     hp: 40, reward: 30,
     clues: [
       'A golem of cracked granite. Moss grows deep in the cracks.',
@@ -61,6 +64,8 @@ const foeList = [
   {
     id: 'bully',
     name: 'Village bully',
+    the: 'the bully', he: 'he', him: 'him',
+    gm: 'Village bully: a big, strong farmhand who loves a fight, slow on his feet. Arena: a tavern; a chandelier hangs on a single rope above him, a barrel of ale by the door, a muddy floor.',
     hp: 24, reward: 15,
     clues: [
       'A big, strong farmhand who loves a fight. Slow on his feet.',

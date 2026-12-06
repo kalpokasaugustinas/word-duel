@@ -44,5 +44,5 @@ This build is the **puzzle gate**: a plain test build of the fight puzzles. Pars
 - Play locally: `python -m http.server` in this folder, open http://localhost:8000
 - Engine tests: `python tools/run_tests.py`
 - UI smoke test + screenshots: `python tools/smoke_test.py [folder]`
-- Playtest with fight logging: `python tools/playserve.py` -> http://localhost:8123/ (fights saved to `.local/fights.jsonl`)
+- Playtest with fight logging: `python tools/playserve.py` -> http://localhost:8123/ (fights saved to `.local/fights.jsonl`; starts the local game-master narrator if `.local/llama-vulkan` and `.local/models/qwen35-4b-q4km.gguf` exist)
 - Fight sims: `python tools/sim.py bully "cut the rope, then punch him" --stats 1,1,1 --log`
