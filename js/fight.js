@@ -2,9 +2,9 @@
 // each turn: the foe shows a tell (what it is about to do), the player types one action,
 // the player's action resolves, then the foe's telegraphed move, then the foe picks its next move.
 // rules decide everything: skill vs difficulty, foe combos (puzzle solutions), resistances, statuses.
-import { config } from './config.js?v=16';
-import { makeRng } from './rng.js?v=16';
-import { actions, things } from './lexicon.js?v=16';
+import { config } from './config.js?v=18';
+import { makeRng } from './rng.js?v=18';
+import { actions, things } from './lexicon.js?v=18';
 
 // the player's attack as a noun, for the narrator's facts ("your blow lands")
 const attackWord = { hit: 'blow', cast: 'spell', ignite: 'fire', freeze: 'frost', zap: 'lightning', push: 'shove' };

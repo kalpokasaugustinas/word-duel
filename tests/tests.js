@@ -1,12 +1,12 @@
 // headless tests for the engine (parser, word lists, fight rules, puzzle routes).
 // run with: python tools/run_tests.py  (loads tests/index.html in chrome and reads window.__results)
-import { parseTactic, parseMove, splitMoves } from '../js/parser.js?v=16';
-import { resolveFight, winRate, startFight, takeTurn } from '../js/fight.js?v=16';
-import { foes } from '../js/foes.js?v=16';
-import { actionByWord } from '../js/lexicon.js?v=16';
-import { config } from '../js/config.js?v=16';
-import { newState, applyResult } from '../js/state.js?v=16';
-import { buildFacts, checkNarration, tidy } from '../js/narrate.js?v=16';
+import { parseTactic, parseMove, splitMoves } from '../js/parser.js?v=18';
+import { resolveFight, winRate, startFight, takeTurn } from '../js/fight.js?v=18';
+import { foes } from '../js/foes.js?v=18';
+import { actionByWord } from '../js/lexicon.js?v=18';
+import { config } from '../js/config.js?v=18';
+import { newState, applyResult } from '../js/state.js?v=18';
+import { buildFacts, checkNarration, tidy } from '../js/narrate.js?v=18';
 
 const start = { ...config.startStats };
 const tests = [];
