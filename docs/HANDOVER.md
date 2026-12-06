@@ -28,9 +28,11 @@ Read before changing code. Update in the same commit as the change.
 ## Known issues
 - Splitting moves on "and" also splits "rocks and stones" into two moves.
 - Mock parser has no typo tolerance or other languages (the local LLM will add that).
+- Game-master narration (`js/narrate.js`): after each turn a local Qwen3.5 4B retells it in 2 sentences, like a D&D game master. The engine gives every log line an outcome-style `fact` (no numbers); `buildFacts` makes 2 numbered lines (you, foe); prompt v3 from `spike/narrate.py`. Extra sentences are cut (that is where the model invented things), and a narration with a made-up win/loss, numbers, brackets or copied fact text is dropped: the plain rules lines show instead. The foe's next tell is never narrated: it stays a fixed amber line. Rules lines stay under the narration, small. Live test on the GTX 1060 3 GB (28 GPU layers): 2-6 s per turn; still ~1 in 10 lines adds a small wrong detail.
+- Narration only runs through the play server (it starts llama-server on port 8091 and passes `/llm/*` to it). On GitHub Pages, or with `?narrator=off`, the game uses the rules text. The badge in the top bar says Narrator on / loading / off.
 
 ## How to verify (test commands, what each covers)
 - `python tools/run_tests.py` -> word lists, parser, fight rules, puzzle route win rates, attempt cost.
 - `python tools/smoke_test.py [folder]` -> real UI at 1280x720 and 390x844: unknown word blocks, reading, fight, next day, fight counter, /log record saved, screenshots.
-- Playtests: `python tools/playserve.py` (port 8123, LAN too). Every fight (typed text, how each move was read, full log, stats, build) and every blocked Enter (text + problems) is appended to `.local/fights.jsonl`. Fights are numbered (`Fight #n`, `state.fightCount`) so feedback can say "fight 3: ...". On Pages nothing is sent; use the "Copy all fights" button instead.
+- Playtests: `python tools/playserve.py` (port 8123, LAN too; also starts the 4B narrator from `.local/`, `--no-llm` to skip, `--ngl N` to set GPU layers). Each turn's narration (or why it was dropped) is in the fight record and the copy text. Every fight (typed text, how each move was read, full log, stats, build) and every blocked Enter (text + problems) is appended to `.local/fights.jsonl`. Fights are numbered (`Fight #n`, `state.fightCount`) so feedback can say "fight 3: ...". On Pages nothing is sent; use the "Copy all fights" button instead.
 - `python tools/sim.py <foe> "<tactic>" ... [--stats s,a,m] [--log]` -> win rates over 500 seeds + one sample log.

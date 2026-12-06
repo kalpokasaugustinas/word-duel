@@ -51,6 +51,13 @@ small { color: #8b958f; font-weight: 400; }
 .log .foe { color: #c99a8d; padding-left: 14px; }
 .log .tell { color: #d8c27a; font-style: italic; margin-top: 4px; }
 .log .tell::before { content: '▶  '; font-style: normal; font-size: 11px; }
+/* game master narration: the main text of a turn; the rules lines shrink below it */
+.log .gm { color: #ece6d3; font-size: 15px; line-height: 1.5; margin: 4px 0 2px; }
+.log .gm.thinking { color: #7d877f; font-style: italic; }
+.log .rules { font-size: 12px; color: #78827b; }
+.log .end { color: #e59a8a; }
+.nar { font-size: 12px; padding: 1px 8px; border-radius: 9px; background: #262d31; color: #8b958f; }
+.nar.on { color: #9fd49f; } .nar.loading { color: #d8c27a; }
 .log .turn { color: #6f7872; font-size: 12px; margin-top: 8px; border-top: 1px solid #2b322e; padding-top: 4px; }
 #act-box { margin-top: 10px; }
 .result { margin-top: 10px; padding: 10px 12px; border-radius: 6px; }

@@ -1,8 +1,8 @@
 // mock parser for the puzzle gate: turns a typed tactic into 1-3 moves using only the word lists.
 // later the local llm does the reading (typos, other languages) and hands its words to the same lists.
 // interface stays: parseTactic(text, foe) -> { moves, problems, ok }
-import { config } from './config.js?v=14';
-import { actions, things, elements, howWords, howPhrases, fillers, actionByWord, thingByWord, bodyByWord, foePronouns } from './lexicon.js?v=14';
+import { config } from './config.js?v=16';
+import { actions, things, elements, howWords, howPhrases, fillers, actionByWord, thingByWord, bodyByWord, foePronouns } from './lexicon.js?v=16';
 
 // words that make the next noun a target ("throw a rock AT his head")
 const preps = new Set(['at', 'into', 'onto', 'on', 'to', 'toward', 'towards', 'under', 'over', 'in', 'near', 'against', 'off', 'inside']);

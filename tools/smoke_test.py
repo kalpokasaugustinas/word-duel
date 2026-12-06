@@ -36,6 +36,48 @@ def serve():
     return srv, port
 
 
+def fake_llm():
+    # stand-in for llama-server: /health is ok, chat answers stream as server-sent events.
+    # a turn typed "wait" gets a bad narration (a made-up death) that the game must drop.
+    import json as _json
+
+    class fake(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.end_headers()
+            self.wfile.write(b'{"status":"ok"}')
+
+        def do_POST(self):
+            body = _json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+            user = body['messages'][-1]['content']
+            text = 'The bully dies on the spot.' if 'typed: "wait"' in user else 'You swing hard and catch the bully on the chin. He roars and shoves you back across the mud.'
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/event-stream')
+            self.end_headers()
+            try:
+                self.stream(text)
+            except OSError:
+                pass   # the game stopped reading early (it has all its sentences)
+
+        def stream(self, text):
+            for w in text.split(' '):
+                chunk = {'choices': [{'delta': {'content': w + ' '}}]}
+                self.wfile.write(f'data: {_json.dumps(chunk)}\n\n'.encode())
+                self.wfile.flush()
+            self.wfile.write(b'data: [DONE]\n\n')
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), fake)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv, port
+
+
 def check(cond, msg, fails):
     print(("ok   " if cond else "FAIL ") + msg)
     if not cond:
@@ -99,6 +141,41 @@ def main():
             check(pg.evaluate("window.__wordduel.state.day") == day + 1, f"{name}: reload mid-fight costs the day", fails)
             check("left mid-fight" in pg.inner_text("#history"), f"{name}: history shows the left fight", fails)
             pg.close()
+        # game master narration through the play server's /llm proxy, with a fake model
+        fsrv, fport = fake_llm()
+        playserve.llm_url = f"http://127.0.0.1:{fport}"
+        pg = b.new_page(viewport={"width": 1280, "height": 720})
+        pg.on("pageerror", lambda e: errors.append(str(e)))
+        pg.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        pg.goto(f"http://127.0.0.1:{port}/index.html")
+        pg.evaluate("localStorage.clear()")
+        pg.reload()
+        try:
+            pg.wait_for_function("window.__wordduel && window.__wordduel.narrator.status === 'on'", timeout=8000)
+        except Exception:
+            print("narrator status:", pg.evaluate("window.__wordduel && window.__wordduel.narrator.status"), pg.evaluate("location.href"))
+            raise
+        check("on" in pg.inner_text("#narrator"), "narrator: badge shows on", fails)
+        pg.click("[data-foe=bully]")
+        pg.click("#start")
+        pg.fill("#tactic", "punch him")
+        pg.press("#tactic", "Enter")
+        pg.wait_for_function("!window.__wordduel.narrating")
+        check("catch the bully on the chin" in pg.inner_text("#log .gm"), "narrator: the turn is told by the game master", fails)
+        check(pg.locator("#log .rules").count() >= 1, "narrator: rules lines stay below, small", fails)
+        if not pg.is_visible("#result"):
+            pg.fill("#tactic", "wait")
+            pg.press("#tactic", "Enter")
+            pg.wait_for_function("!window.__wordduel.narrating")
+            check(pg.locator("#log .gm").count() == 1 and "dies" not in pg.inner_text("#log"), "narrator: a made-up death is dropped", fails)
+            check(pg.locator("#log .turn").count() == 2, "narrator: dropped turn still logged", fails)
+            rec = pg.evaluate("window.__wordduel.fightsText()")
+        pg.screenshot(path=str(out / "pc_narrator.png"), full_page=True)
+        pg.click("#giveup")
+        txt = pg.evaluate("window.__wordduel.fightsText()")
+        check("gm (" in txt and "gm dropped (made-up win" in txt, "narrator: copy text has the narration and the dropped one", fails)
+        pg.close()
+        fsrv.shutdown()
         b.close()
     srv.shutdown()
     for e in errors:
