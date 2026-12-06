@@ -2,9 +2,9 @@
 // each turn: the foe shows a tell (what it is about to do), the player types one action,
 // the player's action resolves, then the foe's telegraphed move, then the foe picks its next move.
 // rules decide everything: skill vs difficulty, foe combos (puzzle solutions), resistances, statuses.
-import { config } from './config.js?v=15';
-import { makeRng } from './rng.js?v=15';
-import { actions, things } from './lexicon.js?v=15';
+import { config } from './config.js?v=16';
+import { makeRng } from './rng.js?v=16';
+import { actions, things } from './lexicon.js?v=16';
 
 // the player's attack as a noun, for the narrator's facts ("your blow lands")
 const attackWord = { hit: 'blow', cast: 'spell', ignite: 'fire', freeze: 'frost', zap: 'lightning', push: 'shove' };
@@ -78,7 +78,7 @@ export function takeTurn(f, move) {
   const say = (who, text, fact) => { const l = { turn: f.turn, who, text }; if (fact) l.fact = fact; lines.push(l); f.log.push(l); return l; };
   const { foe, st, stats } = f;
   const name = move.action;
-  const the = foe.the || 'the foe', The = cap(the), he = foe.he || 'it', him = foe.him || 'it';
+  const the = foe.the || 'the foe', thecap = cap(the), he = foe.he || 'it', him = foe.him || 'it';
   let react = null;   // 'dodge' | 'jump' | 'block' when the player's defence worked
   let reactLine = null;   // the player's defence line: its fact is set once the foe's move is known
 
@@ -153,7 +153,7 @@ export function takeTurn(f, move) {
     f.result = 'win';
     const last = lines[lines.length - 1];
     // a combo kill already tells how it falls; a plain blow needs it said
-    last.fact = (last.fact || last.text) + (combo && combo.kill ? '' : ` ${The} drops, beaten.`) + ' You win the fight.';
+    last.fact = (last.fact || last.text) + (combo && combo.kill ? '' : ` ${thecap} drops, beaten.`) + ' You win the fight.';
     return lines;
   }
 
@@ -161,8 +161,8 @@ export function takeTurn(f, move) {
   const m = f.intent;
   let reactFact = null;   // how the player's defence went
   let foeLine = null;
-  if (st.down) { foeLine = say('foe', `${foe.name} is down: ${m.cancel || 'its move never comes'}.`, `${The} is down, so ${m.cancel || 'nothing comes'}.`); st.down = false; }
-  else if (st.frozen) { foeLine = say('foe', `${foe.name} is frozen stiff: ${m.cancel || 'its move never comes'}.`, `${The} is frozen stiff, so ${m.cancel || 'nothing comes'}.`); st.frozen = false; }
+  if (st.down) { foeLine = say('foe', `${foe.name} is down: ${m.cancel || 'its move never comes'}.`, `${thecap} is down, so ${m.cancel || 'nothing comes'}.`); st.down = false; }
+  else if (st.frozen) { foeLine = say('foe', `${foe.name} is frozen stiff: ${m.cancel || 'its move never comes'}.`, `${thecap} is frozen stiff, so ${m.cancel || 'nothing comes'}.`); st.frozen = false; }
   else if (m.dmg) {
     // an attack: dodge / jump give a miss chance per move, block cuts damage, blindness adds misses
     const avoid = react === 'dodge' || react === 'jump' ? (m.avoid[react] || 0) : 0;
@@ -170,7 +170,10 @@ export function takeTurn(f, move) {
     const roll = f.rng();
     if (roll < miss) {
       foeLine = say('foe', pick(f, m.misses));
-      reactFact = { dodge: 'You throw yourself aside just in time.', jump: 'You leap clear just in time.', block: 'You raise your guard.' }[react];
+      // a real dodge / jump, or only luck because the foe is blind
+      reactFact = roll < avoid
+        ? { dodge: 'You throw yourself aside just in time.', jump: 'You leap clear just in time.', block: 'You raise your guard.' }[react]
+        : { dodge: `You move too late, but ${he} cannot see you.`, jump: `You jump too late, but ${he} cannot see you.`, block: 'You raise your guard.' }[react];
       // only a real dodge / jump leaves the foe exposed or stuck, not a blind swing
       if (roll >= avoid) { /* missed because blind: no stagger */ }
       else if (m.onMiss === 'exposed') st.exposed = true;
@@ -213,7 +216,7 @@ export function takeTurn(f, move) {
   if (f.turn >= config.maxTurns) {
     f.result = 'lose';
     f.reasons.add(`You run out of strength after ${config.maxTurns} turns.`);
-    say('end', `You run out of strength after ${config.maxTurns} turns.`, 'You are worn out and cannot fight on. You lose the fight.');
+    say('end', 'Out of turns: the fight is over.', 'You are worn out and cannot fight on. You lose the fight.');
     return lines;
   }
 

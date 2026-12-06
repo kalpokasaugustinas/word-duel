@@ -1,12 +1,12 @@
 // puzzle gate ui: foe tabs + clues, test sliders, tactic input with live "read as", fight log, attempts.
 // all rules live in the engine (parser.js, fight.js, state.js); this file only draws and wires.
-import { config } from './config.js?v=15';
-import { foes, foeOrder } from './foes.js?v=15';
-import { parseTactic } from './parser.js?v=15';
-import { startFight, takeTurn, fightResult, moveChance, playerMaxHp } from './fight.js?v=15';
-import { hashSeed } from './rng.js?v=15';
-import { load, save, newState, applyResult } from './state.js?v=15';
-import { narrator, initNarrator, narrate } from './narrate.js?v=15';
+import { config } from './config.js?v=16';
+import { foes, foeOrder } from './foes.js?v=16';
+import { parseTactic } from './parser.js?v=16';
+import { startFight, takeTurn, fightResult, moveChance, playerMaxHp } from './fight.js?v=16';
+import { hashSeed } from './rng.js?v=16';
+import { load, save, newState, applyResult } from './state.js?v=16';
+import { narrator, initNarrator, narrate } from './narrate.js?v=16';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -52,6 +52,7 @@ function drawSliders() {
 function drawReading() {
   const text = $('tactic').value;
   parsed = parseTactic(text, foes[foeId]);
+  $('giveup').disabled = narrating;
   if (!text.trim()) { $('reading').innerHTML = '<div class="muted">Type one action. It is shown here as the game reads it.</div>'; $('act').disabled = true; $('hint').textContent = ''; return; }
   const rows = parsed.moves.map((m, i) => {
     // escape the typed text first, then mark unknown words (they are plain letters, safe after escaping)
@@ -70,6 +71,7 @@ function drawReading() {
   rows.push(...parsed.problems.map((p) => `<div class="move"><div class="p">${esc(p)}</div></div>`));
   $('reading').innerHTML = rows.join('');
   $('act').disabled = !parsed.ok || !cur || narrating;
+  $('giveup').disabled = narrating;
   $('hint').textContent = parsed.ok ? 'Read correctly? Press Enter. Otherwise rephrase.' : 'Fix the red lines first.';
 }
 
@@ -112,9 +114,12 @@ async function act() {
   cur.turns.push(rec);
   $('log').insertAdjacentHTML('beforeend', `<div class="turn">Turn ${cur.f.turn} · you: "${esc(text)}"</div>`);
   $('tactic').value = '';
+  const done = !!cur.f.result;
+  // save a finished fight at once: a reload during the narration must not cost the win
+  if (done) settle();
   if (narrator.status === 'on') await narrateTurn(rec, text, lines);
   else addLines(lines);
-  if (cur.f.result) endFight(); else drawAll();
+  if (done) endFight(); else drawAll();
 }
 
 // the game master tells the turn; the rules lines stay below it, small. a dropped narration
@@ -138,7 +143,8 @@ async function narrateTurn(rec, typed, lines) {
     rec.gmDropped = r.why; rec.gmText = r.text;
     gm.remove();
     for (const d of rules) d.classList.remove('rules');
-    if (r.why.startsWith('no model')) { narrator.status = 'off'; drawNarrator(); }
+    // model gone (server stopped): ask again, so the badge is right and it can come back
+    if (r.why.startsWith('no model')) initNarrator(drawNarrator);
   } else gm.textContent = r.text;
   $('log').scrollTop = $('log').scrollHeight;
 }
@@ -151,7 +157,7 @@ function drawNarrator() {
 }
 
 function giveUp() {
-  if (!cur) return;
+  if (!cur || narrating) return;   // the turn being told may already be won
   cur.f.result = 'lose';
   cur.f.reasons.add('You gave up.');
   endFight();
@@ -162,13 +168,24 @@ function addLines(lines) {
   $('log').scrollTop = $('log').scrollHeight;
 }
 
-function endFight() {
+// the result counts: pay, next day, history, saved. runs once per fight, before the last narration
+function settle() {
+  if (cur.settled) return;
   const r = fightResult(cur.f);
   const { n, day } = cur;
-  const pay = applyResult(state, foeId, r);
+  cur.r = r;
+  cur.pay = applyResult(state, foeId, r);
   delete state.pending;
   const typed = cur.turns.map((t) => t.typed);
   (state.history[foeId] = state.history[foeId] || []).unshift({ n, day, text: typed.join(' / '), turns: r.rounds, win: r.win, stats: { ...state.stats } });
+  state.lastFoe = foeId;
+  save(state);
+  cur.settled = true;
+}
+
+function endFight() {
+  settle();
+  const { n, day, r, pay } = cur;
   // full record of the fight: every tell, what was typed, how it was read, what happened
   const record = {
     type: 'fight', n, at: new Date().toISOString(), build: $('version').textContent, foe: foeId, day,
@@ -176,7 +193,6 @@ function endFight() {
     intro: cur.f.log[0].text, log: cur.turns, reasons: r.reasons,
   };
   (state.fights = state.fights || []).push(record);
-  state.lastFoe = foeId;
   save(state);
   sendLog(record);
   cur = null;

@@ -1,12 +1,12 @@
 // headless tests for the engine (parser, word lists, fight rules, puzzle routes).
 // run with: python tools/run_tests.py  (loads tests/index.html in chrome and reads window.__results)
-import { parseTactic, parseMove, splitMoves } from '../js/parser.js?v=15';
-import { resolveFight, winRate, startFight, takeTurn } from '../js/fight.js?v=15';
-import { foes } from '../js/foes.js?v=15';
-import { actionByWord } from '../js/lexicon.js?v=15';
-import { config } from '../js/config.js?v=15';
-import { newState, applyResult } from '../js/state.js?v=15';
-import { buildFacts, checkNarration, tidy } from '../js/narrate.js?v=15';
+import { parseTactic, parseMove, splitMoves } from '../js/parser.js?v=16';
+import { resolveFight, winRate, startFight, takeTurn } from '../js/fight.js?v=16';
+import { foes } from '../js/foes.js?v=16';
+import { actionByWord } from '../js/lexicon.js?v=16';
+import { config } from '../js/config.js?v=16';
+import { newState, applyResult } from '../js/state.js?v=16';
+import { buildFacts, checkNarration, tidy } from '../js/narrate.js?v=16';
 
 const start = { ...config.startStats };
 const tests = [];
@@ -226,6 +226,8 @@ test('narration check: drops made-up kills, losses, numbers and copied fact text
   ok(checkNarration('You punch him (some damage).', mid).startsWith('game words'));
   eq(checkNarration('You punch', mid, false), '', 'partial text is not too short yet');
   eq(checkNarration('', mid), 'empty');
+  eq(checkNarration('Your fist lands and the bully crashes down, knocked out cold.', { win: true, lose: false }), '', 'a won turn may knock the foe out');
+  eq(tidy('You swing and catch him on the chin. He slams a fist into your ribs', 2), 'You swing and catch him on the chin. He slams a fist into your ribs', 'last sentence without a full stop is kept');
   eq(tidy('You punch him.\nHe staggers back!  He swings again.', 2), 'You punch him. He staggers back!', 'one sentence per fact line');
 });
 

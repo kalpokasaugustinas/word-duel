@@ -51,7 +51,10 @@ class handler(SimpleHTTPRequestHandler):
             self.wfile.write(data)
             return
         size = int(self.headers.get('Content-Length', 0) or 0)
-        body = self.rfile.read(min(size, 200_000)) if size else None
+        if size > 200_000:
+            self.send_error(413)   # too big: never forward a cut-off body
+            return
+        body = self.rfile.read(size) if size else None
         req = urllib.request.Request(llm_url + self.path[4:], data=body, method=self.command,
                                      headers={'Content-Type': self.headers.get('Content-Type', 'application/json')})
         try:
@@ -145,7 +148,8 @@ if __name__ == '__main__':
     pos = [a for i, a in enumerate(argv) if a.isdigit() and (i == 0 or argv[i - 1] != '--ngl')]
     port = int(pos[0]) if pos else 8123
     if '--no-llm' not in sys.argv:
-        ngl = int(sys.argv[sys.argv.index('--ngl') + 1]) if '--ngl' in sys.argv else gpu_layers()
+        i = sys.argv.index('--ngl') + 1 if '--ngl' in sys.argv else 0
+        ngl = int(sys.argv[i]) if i and i < len(sys.argv) and sys.argv[i].isdigit() else gpu_layers()
         start_llm(ngl)
     print(f'pc:    http://localhost:{port}/')
     print(f'phone: http://{lan_ip()}:{port}/')

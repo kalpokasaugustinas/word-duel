@@ -58,6 +58,12 @@ def fake_llm():
             self.send_response(200)
             self.send_header('Content-Type', 'text/event-stream')
             self.end_headers()
+            try:
+                self.stream(text)
+            except OSError:
+                pass   # the game stopped reading early (it has all its sentences)
+
+        def stream(self, text):
             for w in text.split(' '):
                 chunk = {'choices': [{'delta': {'content': w + ' '}}]}
                 self.wfile.write(f'data: {_json.dumps(chunk)}\n\n'.encode())
