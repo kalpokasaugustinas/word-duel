@@ -2,9 +2,9 @@
 // each turn: the foe shows a tell (what it is about to do), the player types one action,
 // the player's action resolves, then the foe's telegraphed move, then the foe picks its next move.
 // rules decide everything: skill vs difficulty, foe combos (puzzle solutions), resistances, statuses.
-import { config } from './config.js?v=12';
-import { makeRng } from './rng.js?v=12';
-import { actions, things } from './lexicon.js?v=12';
+import { config } from './config.js?v=14';
+import { makeRng } from './rng.js?v=14';
+import { actions, things } from './lexicon.js?v=14';
 
 const damaging = new Set(['hit', 'kick', 'throw', 'cut', 'stab', 'cast', 'ignite', 'freeze', 'zap', 'push', 'pull', 'grab']);
 

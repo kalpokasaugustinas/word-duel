@@ -32,3 +32,29 @@ Question: can a small local model turn a typed sentence into game data, fast eno
 - Model: **Qwen3.5 2B Q4_K_M** (1.28 GB) as default; Qwen2.5 1.5B or Qwen3.5 0.8B as a "low-end" option for CPU-only PCs.
 - Keep v3 design: extraction-only schema per screen + game-side word lists + validation (how-words must appear in the text).
 - Next tests: blind sentences from real players; shorter JSON keys to cut output tokens; licenses: Qwen3.5 0.8B/2B and Qwen2.5 1.5B are Apache 2.0 (commercial use OK); Gemma 3 has its own Gemma terms.
+
+# Narration spike (2026-12-06)
+
+Question: can a small local model narrate a fight turn like a D&D game master, from facts the game rules already decided, with varied wording, without inventing outcomes?
+
+- Same PC (GTX 1060 3 GB). Script: `spike/narrate.py`. 20 turn cases (golem + bully: hits, misses, fizzles, dodges, combos, wins, a loss), 3 samples each at temperature 0.7-0.9.
+- Pass = the line tells the player's action and result, the foe's move and result, and the next-turn tell, with no made-up outcome (kill, loss, wrong action). Graded by Claude reading all lines, so treat as a rough score.
+
+| Model (Q4_K_M) | Prompt | GPU layers | VRAM | Median / p90 | Facts right | Notes |
+|---|---|---|---|---|---|---|
+| Qwen3.5 2B | v1: facts as one paragraph | all | 1.3 GB | 1.2 / 1.6 s | ~35% | Very varied, but often a different action, missing mud, "block with shield" when dodging |
+| Qwen3.5 2B | v2: 3 numbered fact lines, 1 sentence each | all | 1.3 GB | 1.25 / 1.8 s | ~65% | Often copies the fact lines word for word |
+| Qwen3.5 2B | v3: v2 + outcome-style facts + "own words" | all | 1.3 GB | 1.25 / 1.8 s | ~67% | Still copies; "bully remains standing" after the chandelier |
+| **Qwen3.5 4B** | v3 | 28 of all (does not fit 3 GB) | 2.5 GB | 3.1 / 4.4 s | **~90%** | Tight, GM-like; errors: 1 "you fall dead", 1 leaked fact list, 2 dropped tells |
+
+## Findings
+- **Fact wording matters a lot**: "You get ready to dodge: it works" was misread every time; "You throw yourself aside just in time" + "its fists slam down where you stood and miss" worked. The game must write facts as final outcomes, not mechanics.
+- Numbered fact lines (one sentence per line) more than double the 2B score.
+- 2B is not good enough to narrate (1 in 3 lines wrong). 4B is good enough with guards.
+- Speed: 4B fully on a 6 GB+ GPU is estimated ~1.5-2 s per narration (not measured: this PC has 3 GB); on 3 GB cards it splits with the CPU (~3 s). Plus ~1 s for reading the typed action.
+
+## Recommendation
+- Model: **Qwen3.5 4B Q4_K_M** for narration (and reading). Min spec 4 GB VRAM (partial offload, ~3 s); recommended 6 GB+.
+- Prompt v3: numbered outcome facts, one sentence per line, own words, no numbers.
+- Guards: always show the foe's next tell as its own fixed line in the UI (puzzle info never depends on the model); check the narration for kill/loss words the facts don't allow and for copied fact text, and use the template line if it fails; stream the text.
+- Next: test the 4B on a 6 GB+ GPU (or a friend's PC) for the real speed; try Qwen3.5 4B for reading too (one model in memory).

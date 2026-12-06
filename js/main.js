@@ -1,11 +1,11 @@
 // puzzle gate ui: foe tabs + clues, test sliders, tactic input with live "read as", fight log, attempts.
 // all rules live in the engine (parser.js, fight.js, state.js); this file only draws and wires.
-import { config } from './config.js?v=12';
-import { foes, foeOrder } from './foes.js?v=12';
-import { parseTactic } from './parser.js?v=12';
-import { startFight, takeTurn, fightResult, moveChance, playerMaxHp } from './fight.js?v=12';
-import { hashSeed } from './rng.js?v=12';
-import { load, save, newState, applyResult } from './state.js?v=12';
+import { config } from './config.js?v=14';
+import { foes, foeOrder } from './foes.js?v=14';
+import { parseTactic } from './parser.js?v=14';
+import { startFight, takeTurn, fightResult, moveChance, playerMaxHp } from './fight.js?v=14';
+import { hashSeed } from './rng.js?v=14';
+import { load, save, newState, applyResult } from './state.js?v=14';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
