@@ -1,11 +1,11 @@
 // headless tests for the engine (parser, word lists, fight rules, puzzle routes).
 // run with: python tools/run_tests.py  (loads tests/index.html in chrome and reads window.__results)
-import { parseTactic, parseMove, splitMoves } from '../js/parser.js?v=11';
-import { resolveFight, winRate, startFight, takeTurn } from '../js/fight.js?v=11';
-import { foes } from '../js/foes.js?v=11';
-import { actionByWord } from '../js/lexicon.js?v=11';
-import { config } from '../js/config.js?v=11';
-import { newState, applyResult } from '../js/state.js?v=11';
+import { parseTactic, parseMove, splitMoves } from '../js/parser.js?v=12';
+import { resolveFight, winRate, startFight, takeTurn } from '../js/fight.js?v=12';
+import { foes } from '../js/foes.js?v=12';
+import { actionByWord } from '../js/lexicon.js?v=12';
+import { config } from '../js/config.js?v=12';
+import { newState, applyResult } from '../js/state.js?v=12';
 
 const start = { ...config.startStats };
 const tests = [];
@@ -123,7 +123,7 @@ test('bully: chandelier is the strong clue solution (>= 85% at start)', () => {
   const w = rate('cut the rope, then punch him', 'bully', start); ok(w >= 0.85, `win rate ${w}`);
 });
 test('bully: partial clue routes work sometimes at start (barrel, mud, dodging his big swings: 20-75%)', () => {
-  for (const t of ['kick the barrel at him, punch him', 'throw mud in his eyes, punch him']) {
+  for (const t of ['kick the barrel at him, punch him', 'throw mud in his eyes, punch him, punch him']) {
     const w = rate(t, 'bully', start); ok(w >= 0.2 && w <= 0.75, `${t}: ${w}`);
   }
   const w = winRate(policy('bully', { haymaker: 'dodge' }, 'punch him'), start, foes.bully);
@@ -162,6 +162,22 @@ test('turns: reading tells beats ignoring them (bully, dodge haymakers vs only p
 test('turns: jumping the golem sweep works better than dodging it', () => {
   const g = foes.golem.moves.find((m) => m.id === 'sweep');
   ok(g.avoid.jump > g.avoid.dodge);
+});
+
+test('review fixes: tells carry the coming turn number; two action words give the one-action hint', () => {
+  const r = resolveFight(script('wait', 'golem'), start, foes.golem, 9);
+  const tells = r.log.filter((l) => l.who === 'tell').map((l) => l.turn);
+  for (let i = 0; i < tells.length; i++) eq(tells[i], i + 1, `tell ${i}`);
+  ok(parseMove('dodge kick', foes.bully).problems.some((p) => p.startsWith('One action per turn')));
+});
+test('review fixes: a blind foe missing does not stagger (only a real dodge does)', () => {
+  let staggers = 0;
+  for (let seed = 1; seed < 200; seed++) {
+    const f = startFight(start, foes.bully, seed);
+    f.st.blind = 5;
+    for (let i = 0; i < 6 && !f.result; i++) { takeTurn(f, parseMove('wait', foes.bully)); if (f.st.down) staggers++; }
+  }
+  eq(staggers, 0, 'waiting while he is blind never stuns him');
 });
 
 // ---------- state: attempt cost ----------

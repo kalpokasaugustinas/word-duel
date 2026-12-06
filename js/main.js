@@ -1,11 +1,11 @@
 // puzzle gate ui: foe tabs + clues, test sliders, tactic input with live "read as", fight log, attempts.
 // all rules live in the engine (parser.js, fight.js, state.js); this file only draws and wires.
-import { config } from './config.js?v=11';
-import { foes, foeOrder } from './foes.js?v=11';
-import { parseTactic } from './parser.js?v=11';
-import { startFight, takeTurn, fightResult, moveChance, playerMaxHp } from './fight.js?v=11';
-import { hashSeed } from './rng.js?v=11';
-import { load, save, newState, applyResult } from './state.js?v=11';
+import { config } from './config.js?v=12';
+import { foes, foeOrder } from './foes.js?v=12';
+import { parseTactic } from './parser.js?v=12';
+import { startFight, takeTurn, fightResult, moveChance, playerMaxHp } from './fight.js?v=12';
+import { hashSeed } from './rng.js?v=12';
+import { load, save, newState, applyResult } from './state.js?v=12';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -13,6 +13,14 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
 let state = load();
 state.history = state.history || {};
+// a fight left in the middle (reload, closed tab) still counts as a loss and costs the day
+if (state.pending) {
+  const p = state.pending;
+  applyResult(state, p.foe, { win: false });
+  (state.history[p.foe] = state.history[p.foe] || []).unshift({ n: p.n, day: p.day, text: '(left mid-fight)', win: false, stats: { ...state.stats } });
+  delete state.pending;
+  save(state);
+}
 let foeId = state.lastFoe || foeOrder[0];
 let parsed = null;
 
@@ -73,6 +81,10 @@ function startNew() {
   const seed = hashSeed(`${foeId}|${state.day}|${n}`);
   const f = startFight(state.stats, foes[foeId], seed);
   cur = { f, n, day: state.day, turns: [] };
+  // save at once: the counter moves on and a reload mid-fight counts as a loss (no free scouting)
+  state.fightCount = n;
+  state.pending = { foe: foeId, n, day: state.day };
+  save(state);
   $('log').innerHTML = `<div class="muted">Fight #${n} · ${esc(foes[foeId].name)} · day ${state.day}</div>`;
   addLines(f.log);
   $('result').hidden = true;
@@ -117,7 +129,7 @@ function endFight() {
   const r = fightResult(cur.f);
   const { n, day } = cur;
   const pay = applyResult(state, foeId, r);
-  state.fightCount = n;
+  delete state.pending;
   const typed = cur.turns.map((t) => t.typed);
   (state.history[foeId] = state.history[foeId] || []).unshift({ n, day, text: typed.join(' / '), turns: r.rounds, win: r.win, stats: { ...state.stats } });
   // full record of the fight: every tell, what was typed, how it was read, what happened
@@ -155,7 +167,12 @@ function sendLog(record) {
 
 // all fights as plain text (copy button), for when the game runs on github pages
 function fightsText() {
-  return (state.fights || []).filter((f) => Array.isArray(f.log) && f.log.every((t) => t.typed !== undefined)).map((f) => [
+  return (state.fights || []).map((f) => (f.log || []).some((t) => typeof t === 'string') ? [
+    // older builds: one repeating tactic and a plain log
+    `Fight #${f.n} · ${foes[f.foe].name} · day ${f.day} · ${f.win ? 'WON' : 'LOST'} in ${f.rounds} rounds · ${f.build}`,
+    `Typed: "${f.text}"`,
+    ...f.log.map((l) => `  ${l}`),
+  ].join('\n') : [
     `Fight #${f.n} · ${foes[f.foe].name} · day ${f.day} · ${f.win ? 'WON' : 'LOST'} in ${f.turns} turns · str ${f.stats.strength} agi ${f.stats.agility} mag ${f.stats.magic} · ${f.build}`,
     ...f.log.flatMap((t) => [
       `  turn ${t.turn} · foe: ${t.tell}`,
@@ -222,5 +239,5 @@ window.__wordduel = {
   start: startNew, act, giveUp, foes, fightsText,
   get fight() { return cur && cur.f; },
   setStats(s) { Object.assign(state.stats, s); drawSliders(); drawReading(); },
-  selectFoe(id) { foeId = id; drawAll(); },
+  selectFoe(id) { if (cur) return; foeId = id; drawAll(); },
 };

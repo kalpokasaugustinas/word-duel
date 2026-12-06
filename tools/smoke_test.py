@@ -91,6 +91,13 @@ def main():
             lines = playserve.log_file.read_text(encoding="utf-8").splitlines() if playserve.log_file.exists() else []
             check(any('"type": "fight"' in l and '"typed": "cut the rope"' in l and '"tell"' in l for l in lines), f"{name}: fight record with turns saved to the log file", fails)
             pg.screenshot(path=str(out / f"{name}_fight.png"), full_page=True)
+            # leaving mid-fight (reload) counts as a loss and costs the day
+            day = pg.evaluate("window.__wordduel.state.day")
+            pg.click("#start")
+            pg.reload()
+            pg.wait_for_function("window.__wordduel")
+            check(pg.evaluate("window.__wordduel.state.day") == day + 1, f"{name}: reload mid-fight costs the day", fails)
+            check("left mid-fight" in pg.inner_text("#history"), f"{name}: history shows the left fight", fails)
             pg.close()
         b.close()
     srv.shutdown()

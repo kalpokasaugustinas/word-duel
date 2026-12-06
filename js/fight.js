@@ -2,9 +2,9 @@
 // each turn: the foe shows a tell (what it is about to do), the player types one action,
 // the player's action resolves, then the foe's telegraphed move, then the foe picks its next move.
 // rules decide everything: skill vs difficulty, foe combos (puzzle solutions), resistances, statuses.
-import { config } from './config.js?v=11';
-import { makeRng } from './rng.js?v=11';
-import { actions, things } from './lexicon.js?v=11';
+import { config } from './config.js?v=12';
+import { makeRng } from './rng.js?v=12';
+import { actions, things } from './lexicon.js?v=12';
 
 const damaging = new Set(['hit', 'kick', 'throw', 'cut', 'stab', 'cast', 'ignite', 'freeze', 'zap', 'push', 'pull', 'grab']);
 
@@ -143,12 +143,15 @@ export function takeTurn(f, move) {
   else if (st.frozen) { say('foe', `${foe.name} is frozen stiff: ${m.cancel || 'its move never comes'}.`); st.frozen = false; }
   else if (m.dmg) {
     // an attack: dodge / jump give a miss chance per move, block cuts damage, blindness adds misses
-    let miss = react === 'dodge' || react === 'jump' ? (m.avoid[react] || 0) : 0;
-    if (st.blind) { miss = Math.max(miss, config.blindMiss); }
-    if (f.rng() < miss) {
+    const avoid = react === 'dodge' || react === 'jump' ? (m.avoid[react] || 0) : 0;
+    const miss = st.blind ? Math.max(avoid, config.blindMiss) : avoid;
+    const roll = f.rng();
+    if (roll < miss) {
       say('foe', pick(f, m.misses));
-      if (m.onMiss === 'exposed') st.exposed = true;
-      if (m.onMiss === 'stuck') { st.down = true; st.exposed = true; }   // stuck / stumbled: skips its next move, your next hit x2
+      // only a real dodge / jump leaves the foe exposed or stuck, not a blind swing
+      if (roll >= avoid) { /* missed because blind: no stagger */ }
+      else if (m.onMiss === 'exposed') st.exposed = true;
+      else if (m.onMiss === 'stuck') { st.down = true; st.exposed = true; }   // stuck / stumbled: skips its next move, your next hit x2
     } else {
       const cut = react === 'block' && !m.unblockable ? config.blockCut : 1;
       const dmg = Math.round(m.dmg * cut);
@@ -180,7 +183,8 @@ export function takeTurn(f, move) {
 
   // ---------- next tell ----------
   f.intent = pickIntent(f);
-  say('tell', pick(f, f.intent.tells));
+  const tell = { turn: f.turn + 1, who: 'tell', text: pick(f, f.intent.tells) };   // the tell belongs to the coming turn
+  lines.push(tell); f.log.push(tell);
   return lines;
 }
 

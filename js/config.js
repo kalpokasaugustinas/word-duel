@@ -22,7 +22,7 @@ export const config = {
   downBonus: 2,          // a downed foe takes x2 from the next hit and skips its move
   // dodge / jump miss chances are per foe move (foes.js: avoid), so reading the tell matters
   blockCut: 0.5,         // block halves the hit (not vs unblockable moves)
-  blindTurns: 2,
+  blindTurns: 3,
   blindMiss: 0.6,
 
   // economy (the puzzle gate only shows it)

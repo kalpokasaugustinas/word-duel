@@ -1,8 +1,8 @@
 // mock parser for the puzzle gate: turns a typed tactic into 1-3 moves using only the word lists.
 // later the local llm does the reading (typos, other languages) and hands its words to the same lists.
 // interface stays: parseTactic(text, foe) -> { moves, problems, ok }
-import { config } from './config.js?v=11';
-import { actions, things, elements, howWords, howPhrases, fillers, actionByWord, thingByWord, bodyByWord, foePronouns } from './lexicon.js?v=11';
+import { config } from './config.js?v=12';
+import { actions, things, elements, howWords, howPhrases, fillers, actionByWord, thingByWord, bodyByWord, foePronouns } from './lexicon.js?v=12';
 
 // words that make the next noun a target ("throw a rock AT his head")
 const preps = new Set(['at', 'into', 'onto', 'on', 'to', 'toward', 'towards', 'under', 'over', 'in', 'near', 'against', 'off', 'inside']);
@@ -36,7 +36,7 @@ export function parseMove(text, foe) {
     if (actionByWord.has(w)) {
       const id = actionByWord.get(w);
       if (!move.action) move.action = id;
-      else if (move.action !== id) move.problems.push(`One action per move: "${w}" starts a new move (use "then" or a comma).`);
+      else if (move.action !== id) move.problems.push(config.maxMoves === 1 ? `One action per turn: "${w}" is a second action. Type only what you do now.` : `One action per move: "${w}" starts a new move (use "then" or a comma).`);
       continue;
     }
     if (foeTargets.has(w)) { move.target = foeTargets.get(w); afterPrep = false; continue; }
