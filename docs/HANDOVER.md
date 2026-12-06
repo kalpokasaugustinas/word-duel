@@ -30,5 +30,6 @@ Read before changing code. Update in the same commit as the change.
 
 ## How to verify (test commands, what each covers)
 - `python tools/run_tests.py` -> word lists, parser, fight rules, puzzle route win rates, attempt cost.
-- `python tools/smoke_test.py [folder]` -> real UI at 1280x720 and 390x844: unknown word blocks, reading, fight, next day, screenshots.
+- `python tools/smoke_test.py [folder]` -> real UI at 1280x720 and 390x844: unknown word blocks, reading, fight, next day, fight counter, /log record saved, screenshots.
+- Playtests: `python tools/playserve.py` (port 8123, LAN too). Every fight (typed text, how each move was read, full log, stats, build) and every blocked Enter (text + problems) is appended to `.local/fights.jsonl`. Fights are numbered (`Fight #n`, `state.fightCount`) so feedback can say "fight 3: ...". On Pages nothing is sent; use the "Copy all fights" button instead.
 - `python tools/sim.py <foe> "<tactic>" ... [--stats s,a,m] [--log]` -> win rates over 500 seeds + one sample log.

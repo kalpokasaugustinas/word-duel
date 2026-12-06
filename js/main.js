@@ -1,11 +1,11 @@
 // puzzle gate ui: foe tabs + clues, test sliders, tactic input with live "read as", fight log, attempts.
 // all rules live in the engine (parser.js, fight.js, state.js); this file only draws and wires.
-import { config } from './config.js?v=9';
-import { foes, foeOrder } from './foes.js?v=9';
-import { parseTactic } from './parser.js?v=9';
-import { resolveFight, moveChance, playerMaxHp } from './fight.js?v=9';
-import { hashSeed } from './rng.js?v=9';
-import { load, save, newState, applyResult } from './state.js?v=9';
+import { config } from './config.js?v=10';
+import { foes, foeOrder } from './foes.js?v=10';
+import { parseTactic } from './parser.js?v=10';
+import { resolveFight, moveChance, playerMaxHp } from './fight.js?v=10';
+import { hashSeed } from './rng.js?v=10';
+import { load, save, newState, applyResult } from './state.js?v=10';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -73,14 +73,45 @@ function fight() {
   const r = resolveFight(parsed.moves, state.stats, foes[foeId], seed);
   const day = state.day;
   const pay = applyResult(state, foeId, r);
-  (state.history[foeId] = state.history[foeId] || []).unshift({ day, text, win: r.win, stats: { ...state.stats } });
+  const n = (state.fightCount || 0) + 1;   // global fight counter, so feedback can say "fight 3: ..."
+  state.fightCount = n;
+  (state.history[foeId] = state.history[foeId] || []).unshift({ n, day, text, win: r.win, stats: { ...state.stats } });
+  // full record of the fight: what was typed, how it was read, the whole log
+  const record = {
+    type: 'fight', n, at: new Date().toISOString(), build: $('version').textContent, foe: foeId, day, text,
+    stats: { ...state.stats }, win: r.win, rounds: r.rounds, paid: pay.paid, firstTry: pay.firstTry,
+    moves: parsed.moves.map((m) => ({ text: m.text, action: m.action, target: m.target, things: m.things, effort: m.effort, skill: m.skill, difficulty: m.difficulty })),
+    log: r.log.map((l) => `${l.who}: ${l.text}`), reasons: r.reasons,
+  };
+  (state.fights = state.fights || []).push(record);
   state.lastFoe = foeId;
   save(state);
-  playLog(r, pay, day);
+  sendLog(record);
+  playLog(r, pay, day, n);
 }
 
-function playLog(r, pay, day) {
-  $('log').innerHTML = '';
+// send a record to the local play server (tools/playserve.py), which appends it to .local/fights.jsonl.
+// only on local/lan addresses; on github pages nothing is sent anywhere.
+function sendLog(record) {
+  const h = location.hostname;
+  const local = h === 'localhost' || h.startsWith('127.') || h.startsWith('192.168.') || h.startsWith('10.');
+  if (!local) return;
+  fetch('/log', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(record) }).catch(() => {});
+}
+
+// all fights as plain text (copy button), for when the game runs on github pages
+function fightsText() {
+  return (state.fights || []).map((f) => [
+    `Fight #${f.n} · ${foes[f.foe].name} · day ${f.day} · ${f.win ? 'WON' : 'LOST'} in ${f.rounds} rounds · str ${f.stats.strength} agi ${f.stats.agility} mag ${f.stats.magic} · ${f.build}`,
+    `Typed: "${f.text}"`,
+    ...f.moves.map((m, i) => `  read ${i + 1}: "${m.text}" -> ${m.action} -> ${m.target} ${m.skill} ${m.difficulty}`),
+    ...f.log.map((l) => `  ${l}`),
+    ...(f.reasons.length ? [`  reasons: ${f.reasons.join(' | ')}`] : []),
+  ].join('\n')).join('\n\n');
+}
+
+function playLog(r, pay, day, n) {
+  $('log').innerHTML = `<div class="muted">Fight #${n} · ${esc(foes[foeId].name)}</div>`;
   $('result').hidden = true;
   $('skip').hidden = false;
   $('fight').disabled = true;
@@ -91,25 +122,25 @@ function playLog(r, pay, day) {
       $('log').insertAdjacentHTML('beforeend', `<div class="${l.who}">${esc(l.text)}</div>`);
       $('log').scrollTop = $('log').scrollHeight;
       playing = setTimeout(step, 380);
-    } else finishLog(r, pay, day);
+    } else finishLog(r, pay, day, n);
   };
   playing = setTimeout(step, 100);
   $('skip').onclick = () => {
     clearTimeout(playing);
     for (; i < r.log.length; i++) $('log').insertAdjacentHTML('beforeend', `<div class="${r.log[i].who}">${esc(r.log[i].text)}</div>`);
-    finishLog(r, pay, day);
+    finishLog(r, pay, day, n);
   };
 }
 
-function finishLog(r, pay, day) {
+function finishLog(r, pay, day, n) {
   playing = null;
   $('skip').hidden = true;
   const res = $('result');
   res.hidden = false;
   res.className = `result ${r.win ? 'win' : 'lose'}`;
   res.innerHTML = r.win
-    ? `<b>Victory on day ${day}!</b> +${pay.paid} coins${pay.firstTry ? ' (first-try bonus!)' : ''}. You rest and wake up on day ${state.day}.`
-    : `<b>Defeat.</b> No pay. You wake up on day ${state.day} with nothing gained.` +
+    ? `<b>Fight #${n}: victory on day ${day}!</b> +${pay.paid} coins${pay.firstTry ? ' (first-try bonus!)' : ''}. You rest and wake up on day ${state.day}.`
+    : `<b>Fight #${n}: defeat.</b> No pay. You wake up on day ${state.day} with nothing gained.` +
       (r.reasons.length ? `<ul>${r.reasons.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '');
   drawAll();
 }
@@ -117,7 +148,7 @@ function finishLog(r, pay, day) {
 function drawHistory() {
   const h = state.history[foeId] || [];
   $('history').innerHTML = h.length
-    ? h.map((x) => `<div class="h"><span class="${x.win ? 'w' : 'l'}">${x.win ? 'Won' : 'Lost'}</span> · day ${x.day} · "${esc(x.text)}" <span class="muted">(str ${x.stats.strength}, agi ${x.stats.agility}, mag ${x.stats.magic})</span></div>`).join('')
+    ? h.map((x) => `<div class="h">${x.n ? `#${x.n} · ` : ''}<span class="${x.win ? 'w' : 'l'}">${x.win ? 'Won' : 'Lost'}</span> · day ${x.day} · "${esc(x.text)}" <span class="muted">(str ${x.stats.strength}, agi ${x.stats.agility}, mag ${x.stats.magic})</span></div>`).join('')
     : '<div class="muted">None yet.</div>';
 }
 
@@ -138,9 +169,19 @@ $('sliders').addEventListener('input', (e) => {
   drawSliders(); drawReading();
 });
 $('tactic').addEventListener('input', drawReading);
-$('tactic').addEventListener('keydown', (e) => { if (e.key === 'Enter') fight(); });
+$('tactic').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  if (parsed && !parsed.ok && $('tactic').value.trim()) {
+    sendLog({ type: 'blocked', at: new Date().toISOString(), build: $('version').textContent, foe: foeId, text: $('tactic').value.trim(),
+      problems: parsed.problems.concat(...parsed.moves.map((m) => m.problems)) });
+  }
+  fight();
+});
+$('copy').addEventListener('click', () => {
+  navigator.clipboard.writeText(fightsText()).then(() => { $('copy').textContent = 'Copied'; setTimeout(() => { $('copy').textContent = 'Copy all fights'; }, 1500); }).catch(() => {});
+});
 $('fight').addEventListener('click', fight);
-$('reset').addEventListener('click', () => { if (playing) return; state = newState(); state.history = {}; save(state); $('tactic').value = ''; $('log').innerHTML = ''; $('result').hidden = true; drawAll(); });
+$('reset').addEventListener('click', () => { if (playing) return; state = newState(); state.history = {}; state.fights = []; save(state); $('tactic').value = ''; $('log').innerHTML = ''; $('result').hidden = true; drawAll(); });
 
 drawAll();
 
@@ -148,7 +189,7 @@ drawAll();
 window.__wordduel = {
   get state() { return state; },
   setTactic(t) { $('tactic').value = t; drawReading(); return parsed; },
-  fight, foes,
+  fight, foes, fightsText,
   setStats(s) { Object.assign(state.stats, s); drawSliders(); drawReading(); },
   selectFoe(id) { foeId = id; drawAll(); },
 };
