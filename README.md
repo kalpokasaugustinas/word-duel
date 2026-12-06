@@ -9,9 +9,9 @@ This build is the **puzzle gate**: a plain test build of the fight puzzles. Pars
 
 ## How it plays
 1. Pick a foe and read what you know about it and what is in the arena.
-2. Type a tactic of 1-3 moves (max 100 characters), e.g. `dodge, then throw a rock at his head`. Moves are split on commas, "then" and "and".
-3. Check how each move was read (action, target, skill vs difficulty, success chance). Unknown words and problems block the fight: rephrase.
-4. Confirm. The moves repeat in order each round until someone falls or 12 rounds pass.
+2. Start the fight. Each turn the foe shows a **tell**: what it is about to do ("The golem raises both fists high").
+3. Type **one action** (max 100 characters), e.g. `dodge` or `throw a rock at his head`. Check how it was read (action, target, skill vs difficulty, chance). Unknown words or two actions block the turn: rephrase.
+4. Press Enter: your action resolves, then the foe's telegraphed move, then the next tell. Up to 15 turns.
 5. A win pays the foe's reward (+50% on the first try). A loss pays nothing, and you wake up the next day.
 
 ## Rules (numbers in `js/config.js`)
@@ -19,7 +19,9 @@ This build is the **puzzle gate**: a plain test build of the fight puzzles. Pars
 - Damage on success = (3 + skill + effort) x foe resistance. Effort words ("huge", "as hard as") add +1 effort and +1 difficulty; "gently" does the opposite.
 - One element per move (fire, water, cold, lightning, light). Throwing or casting an element uses magic at the element's difficulty (fire 3, cold 5, lightning 6, water 2, light 3).
 - Player HP = 15 + 3 x strength.
-- Down: the foe skips its next attack and your next hit deals x2. Against slow foes, a dodged swing leaves them exposed (next hit x2).
+- Foes pick varied moves (weighted, never the same twice in a row), each with its own dodge / jump miss chance: dodge a slam, jump a low sweep, block halves most hits (not grabs or stomps).
+- Down: the foe skips its next move and your next hit deals x2. A dodged big swing (golem slam, bully haymaker) does the same.
+- Some combo states run out: the lured golem steps back from the edge after 2 of its moves; water drains from its cracks after 3.
 - Every foe has at least one solution that works at starting stats, plus power routes that need training.
 
 ## Foes (puzzle gate)
